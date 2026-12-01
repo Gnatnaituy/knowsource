@@ -40,6 +40,10 @@ def test_query_maps_config_error_to_503(monkeypatch) -> None:
         raise ConfigurationError("未配置 DEEPSEEK_API_KEY", hint="在 .env 填写")
 
     monkeypatch.setattr(routes, "answer", boom)
+    # query() 会先求值 store=get_store()，再调 answer（参数求值先于函数体）。
+    # 不隔离 store 的话，本机有 .env/DB 能过，CI 上会先抛 embedding 配置错误，
+    # 把这里要验证的 DEEPSEEK_API_KEY 错误盖掉。
+    monkeypatch.setattr(routes, "get_store", lambda: None)
     resp = client.post("/v1/query", json={"question": "退款几天到账"})
     assert resp.status_code == 503
     assert "DEEPSEEK_API_KEY" in resp.json()["detail"]

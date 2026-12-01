@@ -151,7 +151,7 @@ make api
 # 7. 测试与静态检查
 make check
 
-# 8. 去 LangSmith 网页（smith.langchain.com）→ Projects → ai-demo-dev
+# 8. 去 LangSmith 网页（smith.langchain.com）→ Projects → knowsource-dev
 #    能看到刚才 smoke 产生的 trace，点进去看嵌套结构
 ```
 

@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     # ---------- LangSmith（可观测性） ----------
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr = SecretStr("")
-    langsmith_project: str = "ai-demo-dev"
+    langsmith_project: str = "knowsource-dev"
     langsmith_endpoint: str = ""
 
     # ---------- 数据库：Postgres + pgvector ----------

@@ -172,6 +172,47 @@ make ui    # 终端 B → http://127.0.0.1:8501
 | `make check` | lint + test，提交前跑一遍 |
 | `GET /v1/metrics` | 请求量 / P50-P95 延迟 / token 用量 / 路由分布 |
 
+## 部署（Docker Compose，全容器化）
+
+一个镜像同时承载 API 与 Streamlit，`docker-compose.yml` 编排三个容器（端口只绑 `127.0.0.1`，由宿主 nginx 对外）：
+
+| 服务 | 说明 | 本机端口 |
+|---|---|---|
+| `db` | Postgres 17 + pgvector，数据在 `pgdata` 卷 | `127.0.0.1:5434` |
+| `api` | FastAPI：问答 / SSE / 审批 / 指标 | `127.0.0.1:8000` |
+| `ui` | Streamlit（`baseUrlPath=knowsource`），容器内调 `http://api:8000` | `127.0.0.1:8501` |
+
+```bash
+cp .env.example .env      # 填模型 Key；容器里的 DATABASE_URL 用 db:5432
+docker compose up -d --build
+docker compose exec api /app/.venv/bin/python -m app.scripts.ingest data/fixtures/sample_kb
+```
+
+对外只需在现有 443 `server {}` 里加一条二级路径（完整片段见 `deploy/nginx/`）：
+
+```nginx
+location = /knowsource { return 301 /knowsource/; }
+location /knowsource/ {
+    proxy_pass http://127.0.0.1:8501;   # 不要带结尾 /
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Origin $http_origin;
+    proxy_read_timeout 3600s;
+}
+```
+
+线上示例：<https://ravooo.cn/knowsource/>
+
+国内服务器访问 Docker Hub 超时，可先把基础镜像 retag 成标准名再构建：
+
+```bash
+docker tag docker.m.daocloud.io/library/python:3.12-slim python:3.12-slim
+docker tag docker.m.daocloud.io/pgvector/pgvector:pg17 pgvector/pgvector:pg17
+```
+
 ## 目录结构
 
 ```

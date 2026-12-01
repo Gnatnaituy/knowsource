@@ -112,3 +112,50 @@ def test_eval_gate_meets_thresholds(offline_settings) -> None:
     assert result["failures"] == []
     for key, threshold in THRESHOLDS.items():
         assert result["metrics"][key] >= threshold
+
+
+# ======================================================================
+# Streamlit 入口：不能遮挡 app 包名（回归：frontend/app.py 会让 import 自己）
+# ======================================================================
+def test_frontend_entry_does_not_shadow_app_package() -> None:
+    """模拟 streamlit 把脚本目录插到 sys.path[0]，确认 import app 仍指向 src/app。"""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    code = (
+        "import sys; sys.path.insert(0, 'frontend'); "
+        "import app; "
+        "from app import frontend_client; "
+        "print(app.__file__); "
+        "print(frontend_client.__name__)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.strip().splitlines()
+    assert "src/app/__init__.py" in lines[0], lines[0]
+    assert lines[-1] == "app.frontend_client"
+
+
+def test_streamlit_entry_runs_without_exception() -> None:
+    """AppTest 真正执行 Streamlit 脚本（比只 curl 首页更严格）。"""
+    import pytest
+
+    pytest.importorskip("streamlit", reason="需要 uv sync --extra ui")
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+
+    script = Path(__file__).resolve().parent.parent / "frontend" / "streamlit_app.py"
+    app = AppTest.from_file(str(script), default_timeout=60)
+    app.run()
+
+    assert not app.exception, app.exception

@@ -78,6 +78,31 @@ def parse_sse_lines(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
         yield build_event()
 
 
+def _request_json(
+    method: str,
+    base_url: str,
+    path: str,
+    *,
+    api_key: str | None = None,
+    payload: dict[str, Any] | None = None,
+    timeout: float = 120.0,
+) -> dict[str, Any]:
+    """发请求并把网络错误统一转成 ApiError（后端没启动时 UI 友好提示）。"""
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            response = client.request(
+                method,
+                _url(base_url, path),
+                headers=_headers(api_key),
+                json=payload,
+            )
+    except httpx.HTTPError as exc:
+        raise ApiError(
+            f"无法连接后端 {base_url}（{type(exc).__name__}）。请确认已执行 make api 启动后端。"
+        ) from exc
+    return _check(response)
+
+
 def _check(response: httpx.Response) -> dict[str, Any]:
     if response.status_code >= 400:
         detail = ""
@@ -98,13 +123,14 @@ def chat(
     api_key: str | None = None,
     timeout: float = 120.0,
 ) -> dict[str, Any]:
-    with httpx.Client(timeout=timeout) as client:
-        response = client.post(
-            _url(base_url, "/v1/chat"),
-            headers=_headers(api_key),
-            json={"message": message, "thread_id": thread_id, "user_id": user_id},
-        )
-    return _check(response)
+    return _request_json(
+        "POST",
+        base_url,
+        "/v1/chat",
+        api_key=api_key,
+        payload={"message": message, "thread_id": thread_id, "user_id": user_id},
+        timeout=timeout,
+    )
 
 
 def approve(
@@ -116,13 +142,14 @@ def approve(
     api_key: str | None = None,
     timeout: float = 120.0,
 ) -> dict[str, Any]:
-    with httpx.Client(timeout=timeout) as client:
-        response = client.post(
-            _url(base_url, f"/v1/approvals/{thread_id}"),
-            headers=_headers(api_key),
-            json={"decision": decision, "message": message},
-        )
-    return _check(response)
+    return _request_json(
+        "POST",
+        base_url,
+        f"/v1/approvals/{thread_id}",
+        api_key=api_key,
+        payload={"decision": decision, "message": message},
+        timeout=timeout,
+    )
 
 
 def stream_chat(
@@ -136,38 +163,39 @@ def stream_chat(
 ) -> Iterator[dict[str, Any]]:
     """流式对话：逐事件产出（node / token / interrupted / done / error）。"""
     payload = {"message": message, "thread_id": thread_id, "user_id": user_id}
-    with (
-        httpx.Client(timeout=timeout) as client,
-        client.stream(
-            "POST",
-            _url(base_url, "/v1/chat/stream"),
-            headers=_headers(api_key),
-            json=payload,
-        ) as response,
-    ):
-        if response.status_code >= 400:
-            response.read()
-            _check(response)
-        yield from parse_sse_lines(response.iter_lines())
+    try:
+        with (
+            httpx.Client(timeout=timeout) as client,
+            client.stream(
+                "POST",
+                _url(base_url, "/v1/chat/stream"),
+                headers=_headers(api_key),
+                json=payload,
+            ) as response,
+        ):
+            if response.status_code >= 400:
+                response.read()
+                _check(response)
+            yield from parse_sse_lines(response.iter_lines())
+    except httpx.HTTPError as exc:
+        raise ApiError(
+            f"无法连接后端 {base_url}（{type(exc).__name__}）。请确认已执行 make api 启动后端。"
+        ) from exc
 
 
 def metrics(base_url: str, *, api_key: str | None = None) -> dict[str, Any]:
-    with httpx.Client(timeout=15) as client:
-        response = client.get(_url(base_url, "/v1/metrics"), headers=_headers(api_key))
-    return _check(response)
+    return _request_json("GET", base_url, "/v1/metrics", api_key=api_key, timeout=15)
 
 
 def memories(base_url: str, user_id: str, *, api_key: str | None = None) -> list[dict]:
-    with httpx.Client(timeout=15) as client:
-        response = client.get(_url(base_url, f"/v1/memories/{user_id}"), headers=_headers(api_key))
-    return _check(response)  # type: ignore[return-value]
+    return _request_json(  # type: ignore[return-value]
+        "GET", base_url, f"/v1/memories/{user_id}", api_key=api_key, timeout=15
+    )
 
 
 def forget_memory(
     base_url: str, user_id: str, key: str, *, api_key: str | None = None
 ) -> dict[str, Any]:
-    with httpx.Client(timeout=15) as client:
-        response = client.delete(
-            _url(base_url, f"/v1/memories/{user_id}/{key}"), headers=_headers(api_key)
-        )
-    return _check(response)
+    return _request_json(
+        "DELETE", base_url, f"/v1/memories/{user_id}/{key}", api_key=api_key, timeout=15
+    )

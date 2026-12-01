@@ -218,7 +218,7 @@ make ui    # 终端 B → http://127.0.0.1:8501
 │       ├── dataset.py        #   评估集加载与严格校验
 │       └── runner.py         #   批量执行 + LangSmith evaluator
 ├── frontend/
-│   └── app.py                # M6 Streamlit 界面
+│   └── streamlit_app.py      # M6 Streamlit 界面
 ├── .github/workflows/ci.yml  # M6 CI：ruff + pytest + 检索门禁
 ├── tests/                    # 83 个测试，默认离线
 └── data/

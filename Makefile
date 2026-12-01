@@ -49,7 +49,7 @@ api:
 	uv run uvicorn app.main:app --reload --port 8000
 
 ui:
-	uv run --extra ui streamlit run frontend/app.py --server.port 8501
+	uv run --extra ui streamlit run frontend/streamlit_app.py --server.port 8501
 
 chat:
 	uv run python -m app.scripts.chat

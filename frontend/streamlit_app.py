@@ -2,9 +2,15 @@
 
 启动：
     make ui
-    # 或 uv run --extra ui streamlit run frontend/app.py
+    # 或 uv run --extra ui streamlit run frontend/streamlit_app.py
 
 依赖后端：make api（默认 http://127.0.0.1:8000）。
+
+!! 注意文件名：不能叫 app.py !!
+`streamlit run`（以及 `python frontend/xxx.py`）会把**脚本所在目录**插到 sys.path[0]，
+如果这里叫 app.py，`from app import frontend_client` 会先找到 frontend/app.py 自己，
+把已安装的 app 包遮住 → ImportError: partially initialized module 'app'。
+所以入口文件用流式专属名字，避免与包名冲突。
 """
 
 from __future__ import annotations

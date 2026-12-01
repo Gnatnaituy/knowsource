@@ -6,7 +6,7 @@
 services:
   db:
     image: pgvector/pgvector:pg17
-    container_name: ai-demo-db
+    container_name: knowsource-db
     environment:
       POSTGRES_USER: ai
       POSTGRES_PASSWORD: ai

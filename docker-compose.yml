@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ai
       POSTGRES_DB: ai_demo
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro

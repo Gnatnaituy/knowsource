@@ -1,4 +1,4 @@
-# ROADMAP · 企业知识库 Agent 工作台
+# ROADMAP · 知源 · KnowSource
 
 > 这份文档是**整个学习工程的设计图**。先通读一遍再写代码，比边写边猜有效得多。
 > 每个里程碑都有"验收标准"——达不到就不进入下一阶段，避免"跑起来了但没学到"。
@@ -233,7 +233,7 @@ LangSmith 里的组织方式：
 ## 7. 目录结构（最终形态）
 
 ```
-ai-demo/
+knowsource/
 ├── docker-compose.yml
 ├── infra/init.sql
 ├── docs/            # ROADMAP + 每阶段讲解 + 评估报告

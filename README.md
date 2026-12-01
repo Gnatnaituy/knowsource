@@ -1,4 +1,7 @@
-# 企业知识库 Agent 工作台
+# 知源 · KnowSource
+
+**企业知识库 Agent 工作台** —— 让知识回答有据可依：RAG 检索、可控 Agent 工作流、
+人工审批、跨会话记忆。
 
 用一个**真实可落地**的工程，把 AI 应用开发的核心知识点串起来学：
 `RAG` · `Agent` · `LangChain` · `LangGraph` · `LangSmith` · `Function Calling` · 工程化。

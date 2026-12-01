@@ -19,7 +19,7 @@ import streamlit as st
 
 from app import frontend_client
 
-st.set_page_config(page_title="星海智能客服 · 管理台", page_icon="🛠️", layout="wide")
+st.set_page_config(page_title="知源 KnowSource · 管理台", page_icon="🛠️", layout="wide")
 
 DEFAULT_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
@@ -236,7 +236,7 @@ def _eval_gate(base_url: str, api_key: str | None) -> None:
 
 def main() -> None:
     base_url, api_key = _sidebar()
-    st.title("星海智能客服 · 后端管理台")
+    st.title("知源 KnowSource · 后端管理台")
     st.caption("M6 扩展：管理能力全部走后端 API，和用户端共用同一份校验逻辑。")
 
     tabs = st.tabs(["📊 总览", "📚 知识库", "🧠 记忆", "🎫 工单", "🧪 评估门禁"])

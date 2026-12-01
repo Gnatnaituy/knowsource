@@ -15,11 +15,11 @@ from app.api import router
 from app.bootstrap import init_runtime
 
 app = FastAPI(
-    title="企业知识库 Agent 工作台",
+    title="知源 · KnowSource",
     version=__version__,
     description=(
-        "一个用来学习 RAG / Agent / LangChain / LangGraph / "
-        "LangSmith / Function Calling 的真实工程。M0：工程骨架与可观测性。"
+        "企业知识库 Agent 工作台：RAG 检索、工具化 Agent、LangGraph 工作流与人工审批、"
+        "长期记忆、评估与可观测性。一个真实可落地的学习工程。"
     ),
 )
 

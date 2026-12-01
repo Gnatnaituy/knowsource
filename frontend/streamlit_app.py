@@ -22,7 +22,7 @@ import streamlit as st
 
 from app import frontend_client
 
-st.set_page_config(page_title="星海智能客服 · AI Demo", page_icon="🤖", layout="wide")
+st.set_page_config(page_title="知源 KnowSource · 星海智能客服", page_icon="🤖", layout="wide")
 
 DEFAULT_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
@@ -185,8 +185,8 @@ def _render_approval(base_url: str, api_key: str | None) -> None:
 
 def _render_sidebar() -> tuple[str, str, str | None, bool, bool]:
     with st.sidebar:
-        st.title("🤖 星海智能客服")
-        st.caption("M0–M6 学习工程 · RAG / Agent / LangGraph / LangSmith")
+        st.title("🤖 知源 KnowSource")
+        st.caption("企业知识库 Agent 工作台 · 示例租户：星海商城")
         base_url = st.text_input("后端地址", value=DEFAULT_BASE_URL)
         user_id = st.text_input("用户 ID（长期记忆按它隔离）", value="demo-user")
         api_key = st.text_input("API Key（可选）", type="password") or None

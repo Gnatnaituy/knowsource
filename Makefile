@@ -1,10 +1,10 @@
 # 所有命令都用 uv run，保证用的是项目虚拟环境里的解释器和依赖。
 # `make` 不带参数会打印帮助。
 .DEFAULT_GOAL := help
-.PHONY: help sync smoke api chat chat-graph ui admin ci ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
+.PHONY: help sync smoke api chat chat-graph ui admin ci ingest test test-all ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
 
 help:  ## 显示所有命令
-	@echo "企业知识库 Agent 工作台 —— 常用命令"
+	@echo "知源 · KnowSource —— 企业知识库 Agent 工作台 / 常用命令"
 	@echo ""
 	@echo "  make sync       安装 / 同步依赖（uv sync）"
 	@echo "  make smoke      冒烟测试：环境 + 配置 + 连通性 + trace"
@@ -123,6 +123,9 @@ db-psql:
 test:
 	uv run pytest -q
 
+test-all:
+	uv run --extra ui pytest -q
+
 lint:
 	uv run ruff check src tests
 
@@ -132,4 +135,4 @@ fmt:
 
 check: lint test
 
-ci: lint test eval-gate
+ci: lint test-all eval-gate

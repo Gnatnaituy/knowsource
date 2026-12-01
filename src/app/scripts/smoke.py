@@ -52,7 +52,7 @@ def _pkg_version(name: str) -> str:
 def print_header(settings: Settings) -> None:
     console.print(
         Panel.fit(
-            f"[bold]企业知识库 Agent 工作台[/bold] v{__version__}  ·  M0 冒烟测试\n"
+            f"[bold]知源 · KnowSource[/bold] v{__version__}  ·  冒烟测试\n"
             f"Python {platform.python_version()}  ·  {platform.system()} {platform.machine()}"
             f"  ·  APP_ENV={settings.app_env}",
             border_style="cyan",

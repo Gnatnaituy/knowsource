@@ -1,7 +1,7 @@
 [project]
-name = "ai-demo"
+name = "knowsource"
 version = "0.1.0"
-description = "企业知识库 Agent 工作台 —— 用一个真实工程学习 RAG / Agent / LangChain / LangGraph / LangSmith / Function Calling"
+description = "知源 · KnowSource —— 企业知识库 Agent 工作台：用一个真实工程学习 RAG / Agent / LangChain / LangGraph / LangSmith / Function Calling"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = [

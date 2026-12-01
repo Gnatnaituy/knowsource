@@ -15,8 +15,8 @@ jobs:
         with:
           enable-cache: true
 
-      - name: 安装依赖（锁定版本，不装 UI 可选依赖）
-        run: uv sync --frozen
+      - name: 安装依赖（锁定版本，含 UI 依赖以覆盖前端测试）
+        run: uv sync --frozen --extra ui
 
       - name: 代码检查
         run: uv run ruff check src tests frontend

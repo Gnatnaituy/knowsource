@@ -91,12 +91,12 @@ def _to_citations(result) -> list[Citation]:
 def root() -> dict:
     """人肉访问时的入口，告诉你当前进度和文档在哪。"""
     return {
-        "name": "企业知识库 Agent 工作台",
+        "name": "知源 · KnowSource",
         "version": __version__,
-        "milestone": "M1 - 文档摄取与最小可用 RAG",
+        "milestone": "M6 - 产品化收官（前端 / 指标 / 门禁 / CI）",
         "docs": "/docs",
         "health": "/health",
-        "next": "M2 RAG 调优与评估（混合检索 / rerank / 评估集）",
+        "next": "按需扩展：多智能体 / 更大评估集 / OpenTelemetry 接入",
     }
 
 

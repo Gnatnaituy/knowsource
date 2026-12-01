@@ -1,7 +1,7 @@
 # 所有命令都用 uv run，保证用的是项目虚拟环境里的解释器和依赖。
 # `make` 不带参数会打印帮助。
 .DEFAULT_GOAL := help
-.PHONY: help sync smoke api db-up db-down db-reset db-logs db-psql test lint fmt check
+.PHONY: help sync smoke api ingest ingest-raw ingest-offline ask retrieve stats db-up db-down db-reset db-logs db-psql test lint fmt check
 
 help:  ## 显示所有命令
 	@echo "企业知识库 Agent 工作台 —— 常用命令"
@@ -9,6 +9,13 @@ help:  ## 显示所有命令
 	@echo "  make sync       安装 / 同步依赖（uv sync）"
 	@echo "  make smoke      冒烟测试：环境 + 配置 + 连通性 + trace"
 	@echo "  make api        启动 FastAPI（http://127.0.0.1:8000/docs）"
+	@echo ""
+	@echo "  make ingest         摄取样例知识库（data/fixtures/sample_kb）"
+	@echo "  make ingest-raw     摄取你自己的文档（data/raw）"
+	@echo "  make ingest-offline 离线摄取（假向量，写入 kb_offline，不需要 Key）"
+	@echo "  make ask Q=\"问题\"  基于知识库问答"
+	@echo "  make retrieve Q=\"问题\"  只看检索结果（不花 token）"
+	@echo "  make stats          查看知识库统计"
 	@echo ""
 	@echo "  make db-up      启动 Postgres + pgvector（端口 5434）"
 	@echo "  make db-down    停止数据库（保留数据）"
@@ -29,6 +36,26 @@ smoke:
 
 api:
 	uv run uvicorn app.main:app --reload --port 8000
+
+ingest:
+	uv run python -m app.scripts.ingest data/fixtures/sample_kb
+
+ingest-raw:
+	uv run python -m app.scripts.ingest data/raw
+
+ingest-offline:
+	uv run python -m app.scripts.ingest data/fixtures/sample_kb --offline
+
+ask:
+	@if [ -z "$(Q)" ]; then echo '用法: make ask Q="退款几天到账"'; exit 1; fi
+	uv run python -m app.scripts.ask "$(Q)"
+
+retrieve:
+	@if [ -z "$(Q)" ]; then echo '用法: make retrieve Q="退款几天到账"'; exit 1; fi
+	uv run python -m app.scripts.ask "$(Q)" --retrieve
+
+stats:
+	uv run python -m app.scripts.ask --stats
 
 db-up:
 	docker compose up -d --wait db

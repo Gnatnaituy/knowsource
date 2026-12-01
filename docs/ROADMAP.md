@@ -116,7 +116,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
 - **验收**：`make smoke` 全绿；`/health/ready` 返回 200 且能看到 pgvector 版本；`pytest` 全过；LangSmith 网页能看到 trace。
 - **讲解**：[docs/m0-bootstrap.md](m0-bootstrap.md)
 
-### M1 文档摄取与最小可用 RAG ⏱ 1~2 天
+### M1 文档摄取与最小可用 RAG ⏱ 1~2 天 ✅ 已完成
 
 - **目标**：扔进一个 PDF/Markdown，能问出答案并带引用。
 - **实现**：
@@ -126,7 +126,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
   - `rag/pipeline.py`：`ingest()` 与 `answer()`；
   - `scripts/ingest.py`、`scripts/ask.py`。
 - **知识点**：文档解析的脏活、chunk_size/overlap 的取舍、embedding 批处理、向量表结构、相似度检索、引用拼装。
-- **验收**：`make ingest` 后 `make ask "退款政策是几天"` 返回带 `[doc#page]` 引用的答案；用 `make db-psql` 能看到 chunks 表；LangSmith 里一次 ask 的 trace 包含 retrieve 和 generate 两个子 run。
+- **验收**：`make ingest` 后 `make ask "退款几天到账"` 返回带引用的答案；`make db-psql` 能看到 15 个块；LangSmith 里能看到 `ChatDeepSeek` 的 trace。均已实测通过 👍
 
 ### M2 RAG 调优与评估 ⏱ 2~3 天
 
@@ -234,9 +234,9 @@ ai-demo/
 ├── infra/init.sql
 ├── docs/            # ROADMAP + 每阶段讲解 + 评估报告
 ├── data/
-│   ├── raw/         # 原始文档
-│   ├── eval/        # 评估集
-│   └── fixtures/    # 测试用样例
+│   ├── raw/         # 你自己要摄取的文档
+│   ├── eval/        # 评估集（M2）
+│   └── fixtures/    # 样例知识库 / 测试 fixture
 ├── src/app/
 │   ├── config.py errors.py bootstrap.py
 │   ├── observability.py tracers.py

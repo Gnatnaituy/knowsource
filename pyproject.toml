@@ -15,6 +15,8 @@ dependencies = [
     "langchain-openai>=1.8,<2",          # 同时用于 DashScope 的 OpenAI 兼容模式（embedding）
     # ---------- 存储 / 检索 ----------
     "langchain-postgres>=0.0.19",        # PGVector 向量库（真数据库，不是内存玩具）
+    "langchain-text-splitters>=1.2,<2",  # 分块（LangChain 把 splitter 拆成独立包了）
+    "pypdf>=7,<8",                       # PDF 解析
     "langgraph-checkpoint-postgres>=3.2,<4",  # M4: 会话持久化 / 断点续跑
     # ---------- Web / 运行时 ----------
     "fastapi>=0.115",

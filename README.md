@@ -21,7 +21,8 @@
 ## 当前进度
 
 - [x] **M0 工程骨架**：配置 / 模型接入层 / LangSmith 接入 / FastAPI / 冒烟脚本 / 测试 / Docker
-- [ ] **M1 文档摄取与最小可用 RAG**：PDF→分块→嵌入→pgvector→检索→带引用回答
+- [x] **M1 文档摄取与最小可用 RAG**：PDF/MD/TXT→中文分块→Qwen 嵌入→pgvector→检索→带引用回答（实测通过）
+  - 讲解：[docs/m1-rag.md](docs/m1-rag.md)
 - [ ] **M2 RAG 调优与评估**：混合检索（BM25+向量 RRF）、rerank、父子块、LangSmith 评测集
 - [ ] **M3 工具化与 Agent**：检索工具 + 业务工具（查订单/开工单）、`create_agent`
 - [ ] **M4 LangGraph 工作流**：状态图、Checkpointer、人工审批、流式输出
@@ -51,12 +52,35 @@ make db-up
 # 4. 冒烟测试：一条命令检查环境 / Key / 连通性 / trace
 make smoke
 
-# 5. 起 API，打开 http://127.0.0.1:8000/docs
+# 5. 摄取样例知识库（7 个文件 → 15 个块，消耗少量 embedding 费用）
+make ingest
+
+# 6. 问一个问题，看引用
+make ask Q="退款几天到账？"
+
+# 7. 起 API，打开 http://127.0.0.1:8000/docs
 make api
 ```
 
 **没有 API Key 也能学**：`.env` 里设置 `LLM_PROVIDER=fake`、`EMBEDDING_PROVIDER=fake`，
 M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本地跑通，不花一分钱。
+
+## 示例知识库（开箱可问）
+
+`data/fixtures/sample_kb/` 里有 7 个文件（5 个 Markdown + 1 个 TXT + 1 个 3 页 PDF），
+覆盖三类真实场景：电商客服（退款/发票/物流/会员）、产品手册（音箱/充电宝）、行政制度（差旅报销）。
+
+可以拿这些问题试：
+
+| 问题 | 考察点 |
+|---|---|
+| 退款几天到账？ | 表格型信息 + 多条件 |
+| 充电宝保修多久？ | PDF 解析 + **页码引用** |
+| 差旅住宿标准是多少？ | 长文档 + 分档信息 |
+| 发票多久内可以开？ | 时效类问题 |
+| 公司年会什么时候开？ | **知识库没有 → 应该拒答**（测幻觉） |
+
+> 最后一个问题很重要：RAG 不怕"答不出"，怕"编出来"。M2 的评估集会专门测这一类。
 
 ## 常用命令
 
@@ -64,6 +88,10 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 |---|---|
 | `make smoke` | 环境 + 配置 + 连通性检查 |
 | `make api` | 启动 FastAPI（热重载） |
+| `make ingest` / `make ingest-raw` | 摄取示例知识库 / 摄取 `data/raw` 里自己的文档 |
+| `make ask Q="问题"` | 基于知识库问答（带引用） |
+| `make retrieve Q="问题"` | 只检索不生成，不花 token |
+| `make stats` | 查看知识库块数 / 模型 / 分块参数 |
 | `make db-up` / `make db-down` / `make db-reset` | 起停数据库 / 清库重来 |
 | `make db-psql` | 进 psql 手查向量表（学习检索原理最有用的命令） |
 | `make test` | 跑单元测试（默认离线，不调 API） |
@@ -91,10 +119,17 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │   ├── health.py             # 数据库 / pgvector 探活
 │   ├── api/routes.py         # HTTP 路由（薄层）
 │   ├── main.py               # FastAPI 入口
-│   ├── scripts/smoke.py      # M0 冒烟脚本
-│   └── rag/                  # M1 起：RAG 全链路
-├── tests/                    # 默认离线运行
-└── data/raw/                 # 放你要摄取的文档
+│   ├── scripts/              # smoke / ingest / ask 三个 CLI
+│   └── rag/                  # M1 已完成
+│       ├── loader.py         #   PDF/MD/TXT 解析，保留 source/page/hash
+│       ├── splitter.py       #   中文递归分块
+│       ├── store.py          #   pgvector 封装（增量删除/检索/统计）
+│       ├── prompts.py        #   RAG prompt + 引用编号
+│       └── pipeline.py       #   ingest_path / retrieve / answer
+├── tests/                    # 33 个测试，默认离线
+└── data/
+    ├── raw/                  # 放你自己的文档
+    └── fixtures/sample_kb/   # 示例知识库（电商客服/产品/行政三类文档）
 ```
 
 ## 环境变量
@@ -115,7 +150,12 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 先 `make db-up`，再 `docker compose ps` 看健康状态；端口冲突就改 `docker-compose.yml` 和 `.env` 里的 `DATABASE_URL`。
 
 **LangSmith 网页上看不到 trace？**
-确认 `.env` 里三个变量齐全，然后重新 `make smoke`；trace 有 1~2 分钟入库延迟。另外检查 `LANGSMITH_PROJECT` 是否填的是同一个项目名。
+① 确认 `.env` 三个变量齐全；② **确认区域端点**：`smoke` 里有一项"LangSmith 上报"，
+如果报 `403 Forbidden`，几乎一定是 Key 的区域和端点不匹配：
+US=`https://api.smith.langchain.com`，EU=`https://eu.api.smith.langchain.com`，
+APAC=`https://apac.api.smith.langchain.com`，在 `.env` 里设 `LANGSMITH_ENDPOINT`。
+（本项目实测就踩过：Key 是 APAC 的，默认发到 US → 403，trace 全部静默丢失。）
+③ trace 有 1~2 分钟入库延迟；④ 确认 `LANGSMITH_PROJECT` 是同一个项目名。
 
 **DashScope 报 `input must be string`？**
 这是 `OpenAIEmbeddings` 默认发送 token 数组导致的，本工程已在 `embeddings.py` 里用

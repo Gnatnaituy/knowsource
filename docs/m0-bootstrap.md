@@ -159,7 +159,7 @@ make check
 
 - [ ] `make smoke` 里 Postgres 显示 `PostgreSQL 17.x | pgvector 0.8.x`
 - [ ] `/health/ready` 返回 200，`/health` 返回 200 且密钥是打码的
-- [ ] `make check` 全绿（14 个测试）
+- [ ] `make check` 全绿（M1 之后共 33 个测试）
 - [ ] LangSmith 上能看到至少一次 trace，且能展开看到 `chat` 子 run
 - [ ] 能说清楚：为什么 `/health` 永远 200，而 `/health/ready` 会 503
 
@@ -175,6 +175,8 @@ make check
 | LangSmith 没收到 trace 但不报错 | `LANGSMITH_TRACING` 没设或 Key 没加载 | `app/__init__.py` 提前 `load_dotenv`；smoke 打印状态 |
 | rich 报 `MarkupError` | 富文本标记写错（`[red bold]...[/bold]`） | 用 `[/]` 统一闭合，或 `markup=False` |
 | 冒烟脚本一崩全崩 | 没有逐项 try/except | 每个 check 独立捕获，汇总结果 |
+| LangSmith 一直 `403 Forbidden` | Key 是 APAC 区域，默认请求发到 US 端点 | `.env` 设 `LANGSMITH_ENDPOINT=https://apac.api.smith.langchain.com`；smoke 新增"LangSmith 上报"检查项主动暴露 |
+| trace 看起来"开启了"但网页上没有 | SDK 上报失败是后台静默的，只打一行日志 | 不要相信 `LANGSMITH_TRACING=true`，要用 smoke 的真实 API 检查验证 |
 
 ---
 

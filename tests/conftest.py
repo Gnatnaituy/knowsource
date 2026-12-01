@@ -9,9 +9,16 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from app.config import Settings
+
+# 单元测试必须离线且确定：
+# 即使 .env 里开了 LangSmith，也不应该在跑测试时上报 trace（会产生网络请求和费用）。
+# 这行必须在 app.main 被 import（触发 bootstrap）之前执行。
+os.environ["LANGSMITH_TRACING"] = "false"
 
 
 @pytest.fixture

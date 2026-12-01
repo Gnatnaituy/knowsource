@@ -1,13 +1,14 @@
-"""RAG 包 —— M1 开始填充。
+"""RAG 层（M1 已完成）。
 
-规划中的模块（先看目录，心里有数）：
+链路：loader（解析） -> splitter（分块） -> embeddings（向量化）
+      -> store（pgvector） -> pipeline（摄取 / 问答）
 
-    loader.py       文档解析：PDF / Markdown / 网页 -> 纯文本 + 元信息
-    splitter.py     分块策略：固定窗口 / 语义分块 / 父子块（parent-child）
-    store.py        pgvector 读写封装（含建表、增量更新、删除）
-    retriever.py    混合检索：向量 + BM25，RRF 融合，元数据过滤
-    pipeline.py     ingest（离线）与 answer（在线）两条主链
-    prompts.py      prompt 模板集中管理（方便做版本对比实验）
+    loader.py    文件解析：PDF / Markdown / TXT -> Document（带 source/page/hash 元数据）
+    splitter.py  中文友好的递归分块，补充 chunk_index
+    prompts.py   RAG prompt、上下文拼装、引用编号抽取
+    store.py     pgvector 封装：写入、按来源删除（增量更新）、检索、统计
+    pipeline.py  两条主链：ingest_path（离线摄取）、answer（在线问答）
+    models.py    内部数据结构（RetrievedChunk / IngestReport / AnswerResult）
 
-M1 的验收标准：给它一个 PDF，它能回答"退款政策是几天"，并给出引用出处。
+M2 会在这层上加：混合检索（BM25 + 向量 RRF）、rerank、query 改写、评估脚本。
 """

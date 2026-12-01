@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     # 用 SQLAlchemy 风格的 URL，langchain-postgres 直接吃这个格式
     database_url: str = "postgresql+psycopg://ai:ai@localhost:5434/ai_demo"
 
+    # ---------- RAG 参数 ----------
+    # 这些值都放进配置而不是硬编码，因为 M2 要拿它们做对照实验（一次只改一个）
+    rag_collection: str = "kb_default"  # pgvector 里的 collection 名，可多套知识库并存
+    rag_chunk_size: int = Field(default=800, gt=0)
+    rag_chunk_overlap: int = Field(default=120, ge=0)
+    rag_top_k: int = Field(default=5, gt=0)  # 最终给 LLM 看几个片段
+    rag_fetch_k: int = Field(default=20, gt=0)  # 召回候选数（M2 rerank 用）
+    rag_max_context_chars: int = Field(default=8000, gt=0)  # 拼给 LLM 的上下文上限
+
     # ==================================================================
     # 能力可用性判断：这些方法决定了系统在"没配 Key"时的行为
     # ==================================================================
@@ -130,6 +139,13 @@ class Settings(BaseSettings):
                 "api_key": mask_secret(self.langsmith_api_key),
             },
             "database": {"url": _safe_db_url(self.database_url)},
+            "rag": {
+                "collection": self.rag_collection,
+                "chunk_size": self.rag_chunk_size,
+                "chunk_overlap": self.rag_chunk_overlap,
+                "top_k": self.rag_top_k,
+                "fetch_k": self.rag_fetch_k,
+            },
         }
 
 

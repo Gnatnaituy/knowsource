@@ -228,6 +228,37 @@ def demo_live_rerank(settings: Settings) -> Check:
         return Check("Qwen Rerank", "fail", f"{type(exc).__name__}: {exc}")
 
 
+def demo_langsmith(settings: Settings, status) -> Check:
+    """真实访问一次 LangSmith API，确认 Key / 区域端点 / 项目权限都对。
+
+    只设置 LANGSMITH_TRACING=true 是不够的：SDK 上报失败是**后台静默**的
+    （只打一行日志），你很可能以为 trace 在，其实全丢了。
+    所以这里主动查一次项目列表，把问题暴露在启动阶段。
+    """
+    if not status.enabled:
+        return Check("LangSmith 上报", "skip", status.reason)
+
+    from langsmith import Client
+
+    try:
+        client = Client(
+            api_key=settings.langsmith_api_key.get_secret_value(),
+            api_url=settings.langsmith_endpoint or None,
+        )
+        list(client.list_projects(limit=1))
+    except Exception as exc:  # noqa: BLE001
+        text = str(exc)
+        if "403" in text:
+            hint = "→ Key 的区域与端点不匹配：US / EU / APAC 三套端点，设置 LANGSMITH_ENDPOINT"
+        elif "401" in text:
+            hint = "→ Key 无效或已删除，请重新生成"
+        else:
+            hint = ""
+        return Check("LangSmith 上报", "fail", f"{type(exc).__name__}: {text[:150]} {hint}")
+
+    return Check("LangSmith 上报", "ok", f"项目 {status.project} 可访问")
+
+
 def demo_database(settings: Settings) -> Check:
     db = check_database(settings.database_url)
     if db.ok:
@@ -315,6 +346,7 @@ def main() -> int:
             Check("DeepSeek 对话", "skip", "--offline 跳过"),
             Check("Qwen Embedding", "skip", "--offline 跳过"),
             Check("Qwen Rerank", "skip", "--offline 跳过"),
+            Check("LangSmith 上报", "skip", "--offline 跳过"),
         ]
     else:
         checks.append(
@@ -328,6 +360,7 @@ def main() -> int:
             else Check("Qwen Embedding", "skip", "未配置 DASHSCOPE_API_KEY")
         )
         checks.append(demo_live_rerank(settings))
+        checks.append(demo_langsmith(settings, langsmith_status))
 
     print_checks(checks)
 

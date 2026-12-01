@@ -3,6 +3,19 @@
 #   1) 真实工程里 90% 的公司已经有 Postgres，向量检索是"顺手加一层"，不是新基础设施；
 #   2) 元数据过滤 + 向量检索 + 事务可以放在一条 SQL 里，能真正理解检索在做什么；
 #   3) 面试/落地都更有说服力。
+#
+# 生产/演示服务器（全容器化）：
+#   docker compose up -d --build      # db + api + ui
+# 本地开发只起数据库：
+#   docker compose up -d --wait db    # 也兼容 make db-up
+name: knowsource
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -21,6 +34,94 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+
+  # FastAPI：只绑 127.0.0.1，由容器内的 UI / 宿主调试访问，不直接暴露公网。
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: knowsource-app:local
+    container_name: knowsource-api
+    env_file:
+      - .env
+    environment:
+      MALLOC_ARENA_MAX: "2"
+    command:
+      - /app/.venv/bin/uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    mem_limit: 768m
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    logging: *default-logging
+
+  # Streamlit：二级路径 /knowsource/，由宿主 nginx 反代到 127.0.0.1:8501。
+  # 浏览器只访问 UI；UI 在容器网络里用 http://api:8000 调后端。
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: knowsource-app:local
+    container_name: knowsource-ui
+    environment:
+      API_BASE_URL: http://api:8000
+      MALLOC_ARENA_MAX: "2"
+    command:
+      - /app/.venv/bin/streamlit
+      - run
+      - frontend/streamlit_app.py
+      - --server.address
+      - 0.0.0.0
+      - --server.port
+      - "8501"
+      - --server.baseUrlPath
+      - knowsource
+      - --server.headless
+      - "true"
+      - --server.fileWatcherType
+      - none
+      - --browser.gatherUsageStats
+      - "false"
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    mem_limit: 640m
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/knowsource/_stcore/health', timeout=3).read()
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
 
 volumes:
   pgdata:

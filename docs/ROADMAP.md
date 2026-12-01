@@ -175,7 +175,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
   ✅ 已实测：新会话仅凭"记住的订单号"查到物流；压缩后 message_count 稳定、摘要自动生成；
   记忆评估 3/3 通过。见 [docs/m5-memory.md](m5-memory.md)
 
-### M6 前端、评估门禁与收官 ⏱ 2~3 天
+### M6 前端、评估门禁与收官 ⏱ 2~3 天 ✅ 已完成
 
 - **目标**：像一个真产品；并且能证明"改坏了自己知道"。
 - **实现**：
@@ -186,6 +186,19 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
   - `docker compose up` 一键起全栈；README 补截图。
 - **知识点**：评估驱动开发（eval-driven development）、LLM 应用的成本结构、限流与降级、发布流程。
 - **验收**：新人 clone 后照着 README 能 10 分钟跑起来；CI 绿；能展示一份"本周质量/成本"报告。
+  ✅ 已完成：Streamlit 前端、`/v1/metrics` 运行指标、CI（ruff + 91 个离线测试 + 46 题检索门禁）、
+  轻量鉴权、`make ui/admin/api/ci` 均已落地。两处与计划的差异：README 暂无截图；"一键全栈"
+  实际是 `make api` + `make ui` 两条命令（compose 只负责数据库）。详见
+  [docs/m6-product.md](m6-product.md)
+
+### M6.5 后台管理台（可选扩展）✅ 已完成
+
+- **目标**：把运营视角补齐——不进 psql 也能管理知识库、记忆、工单、指标和门禁。
+- **实现**：`frontend/admin_app.py`（`make admin`，端口 8502）+ 管理 API（知识库列表/删除/摄取、
+  记忆、工单状态、`/v1/metrics`、离线门禁触发）；HTTP 封装复用 `frontend_client.py`，前端只负责展示。
+- **知识点**：管理面的最小暴露与鉴权、列表/删除/摄取的幂等性、把运维手工操作产品化。
+- **验收**：`make admin` 能看到知识库列表并删除/重新摄取；记忆、工单、指标、门禁各页可读。
+  ✅ 已实测：管理 API 与前端均有离线测试覆盖（`tests/test_admin.py`、`tests/test_product.py`）。
 
 ---
 

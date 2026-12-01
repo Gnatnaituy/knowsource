@@ -63,3 +63,54 @@ def test_ready_reports_db_status() -> None:
     body = resp.json()
     assert "database" in body
     assert body["status"] in ("ready", "not_ready")
+
+
+def test_chat_endpoint_maps_interrupted_result(monkeypatch) -> None:
+    """API 层要把服务的 TurnResult 正确映射成响应（含 pending_actions）。"""
+    from types import SimpleNamespace
+
+    from app.api import routes
+    from app.graph.service import PendingAction, TurnResult
+
+    fake_result = TurnResult(
+        thread_id="t1",
+        status="interrupted",
+        answer="",
+        pending_actions=[
+            PendingAction(
+                name="create_ticket",
+                arguments={"order_id": "A123"},
+                description="需要审批",
+                allowed_decisions=["approve", "reject"],
+            )
+        ],
+        steps=["route:action"],
+        retrieved=[],
+        citation_ok=None,
+        latency_ms=42,
+    )
+    fake = SimpleNamespace(start=lambda message, thread_id=None: fake_result)
+    monkeypatch.setattr(routes, "get_chat_service", lambda: fake)
+
+    resp = client.post("/v1/chat", json={"message": "帮我建工单", "thread_id": "t1"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "interrupted"
+    assert body["pending_actions"][0]["name"] == "create_ticket"
+    assert body["steps"] == ["route:action"]
+
+
+def test_get_chat_service_returns_service(monkeypatch) -> None:
+    """回归测试：get_chat_service 必须真的构造 ChatService（而不是把 Settings 当 graph 传进去）。"""
+    from app.api import routes
+    from app.graph import build
+    from app.graph.service import ChatService
+
+    monkeypatch.setattr(build, "get_workflow", lambda: object())
+    routes.get_chat_service.cache_clear()
+    try:
+        service = routes.get_chat_service()
+        assert isinstance(service, ChatService)
+    finally:
+        routes.get_chat_service.cache_clear()

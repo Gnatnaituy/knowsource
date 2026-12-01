@@ -152,7 +152,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
 - **知识点**：function calling 的完整生命周期、tool 描述怎么写才被正确选中、结构化输出、agent 循环的终止条件、middleware 解决什么横切问题。
 - **验收**：问"订单 A123 到哪了"会自动调 `get_order_status`；问"退款政策"会调检索；缺订单号时会追问；LangSmith 里能看到 `tool` run。✅ 实测通过，见 [docs/m3-agent.md](m3-agent.md)
 
-### M4 LangGraph 工作流与人工审批 ⏱ 2~3 天
+### M4 LangGraph 工作流与人工审批 ⏱ 2~3 天 ✅ 已完成
 
 - **目标**：把"能跑"变成"可控"：可暂停、可恢复、可审批、可流式。
 - **实现**：
@@ -164,6 +164,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
   - `POST /v1/chat`、`POST /v1/chat/stream`、`POST /v1/approvals/{thread_id}`。
 - **知识点**：状态机思维、reducer（`add_messages`）、条件边 vs 子图、checkpoint 的粒度、interrupt/resume 语义、流式三种模式的差别。
 - **验收**：多轮对话中断进程重启后能接着聊；审批接口能暂停并恢复；SSE 能看到逐 token 输出；LangSmith 里 graph 的每个节点是独立 run。
+  ✅ 已实测：跨进程审批续跑、approve 前无副作用、SSE 139 个 token 事件，见 [docs/m4-graph.md](m4-graph.md)
 
 ### M5 记忆与多轮 ⏱ 1~2 天
 

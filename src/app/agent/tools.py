@@ -79,46 +79,53 @@ def build_tools(
     settings: Settings | None = None,
     store: KnowledgeStore | None = None,
     backend: BusinessBackend | None = None,
+    include_search: bool = True,
 ) -> list[BaseTool]:
     """构建工具列表，依赖可注入（方便测试与替换）。
 
-    真实项目里工具依赖通常来自 `app.state` 或依赖注入容器，
-    但核心思路一样：工具函数只关心"怎么调"，不关心"依赖从哪来"。
+    Args:
+        include_search: 是否包含知识库检索工具。
+            M4 的图工作流由"图"负责检索（controlled RAG），因此传 False；
+            M3 的 CLI Agent 自己决定是否检索（agentic RAG），保持 True。
     """
     s = settings or get_settings()
-    knowledge_store = store or get_store()
     business = backend or get_backend()
+    tools: list[BaseTool] = []
 
-    @tool("search_knowledge_base", args_schema=SearchKnowledgeBaseInput)
-    def search_knowledge_base(query: str, top_k: int = 5) -> str:
-        """检索企业知识库（产品手册、售后政策、物流规则、员工制度等）。
+    if include_search:
+        knowledge_store = store or get_store()
 
-        适用于：政策条款、产品参数、保修售后规则、流程说明等"文档里有答案"的问题。
-        不适用于：订单状态、物流进度、用户个人数据 —— 那些请用订单相关工具。
-        """
-        hits = retrieve(query, settings=s, store=knowledge_store, top_k=top_k)
-        if not hits:
+        @tool("search_knowledge_base", args_schema=SearchKnowledgeBaseInput)
+        def search_knowledge_base(query: str, top_k: int = 5) -> str:
+            """检索企业知识库（产品手册、售后政策、物流规则、员工制度等）。
+
+            适用于：政策条款、产品参数、保修售后规则、流程说明等"文档里有答案"的问题。
+            不适用于：订单状态、物流进度、用户个人数据 —— 那些请用订单相关工具。
+            """
+            hits = retrieve(query, settings=s, store=knowledge_store, top_k=top_k)
+            if not hits:
+                return (
+                    "知识库中没有检索到相关资料。请如实告诉用户「根据现有资料无法确定」，"
+                    "不要用你自己的知识编造答案。"
+                )
+            documents = [
+                Document(
+                    page_content=chunk.text,
+                    metadata={
+                        "source": chunk.source,
+                        "page": chunk.page,
+                        "chunk_index": chunk.chunk_index,
+                    },
+                )
+                for chunk in hits
+            ]
+            context = format_context(documents, max_chars=s.rag_max_context_chars)
             return (
-                "知识库中没有检索到相关资料。请如实告诉用户「根据现有资料无法确定」，"
-                "不要用你自己的知识编造答案。"
+                "以下是从知识库检索到的资料。回答时必须用 [1][2] 这样的编号标注引用，"
+                "且只能使用这些资料中的信息：\n\n" + context
             )
 
-        documents = [
-            Document(
-                page_content=chunk.text,
-                metadata={
-                    "source": chunk.source,
-                    "page": chunk.page,
-                    "chunk_index": chunk.chunk_index,
-                },
-            )
-            for chunk in hits
-        ]
-        context = format_context(documents, max_chars=s.rag_max_context_chars)
-        return (
-            "以下是从知识库检索到的资料。回答时必须用 [1][2] 这样的编号标注引用，"
-            "且只能使用这些资料中的信息：\n\n" + context
-        )
+        tools.append(search_knowledge_base)
 
     @tool("get_order_status", args_schema=GetOrderStatusInput)
     def get_order_status(order_id: str) -> str:
@@ -160,4 +167,14 @@ def build_tools(
             f"状态：{ticket.status}"
         )
 
-    return [search_knowledge_base, get_order_status, create_ticket]
+    tools.extend([get_order_status, create_ticket])
+    return tools
+
+
+def build_graph_tools(
+    *,
+    settings: Settings | None = None,
+    backend: BusinessBackend | None = None,
+) -> list[BaseTool]:
+    """M4 图工作流专用工具集：检索由图负责，工具只保留订单与工单。"""
+    return build_tools(settings=settings, backend=backend, include_search=False)

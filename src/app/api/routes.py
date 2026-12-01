@@ -9,23 +9,35 @@ M1：/v1/query（问答）、/v1/retrieve（只检索，调试用）、/v1/inges
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Response, status
+from fastapi.responses import StreamingResponse
 
 from app import ROOT_DIR, __version__
+from app.agent.business import get_backend
 from app.api.schemas import (
+    ApprovalRequest,
+    ChatRequest,
+    ChatResponse,
     Citation,
     IngestRequest,
     IngestResponse,
+    PendingActionModel,
     QueryRequest,
     QueryResponse,
     RetrieveRequest,
     RetrieveResponse,
     StatsResponse,
+    ThreadStateResponse,
+    TicketModel,
 )
 from app.config import get_settings
 from app.errors import ConfigurationError
+from app.graph.service import ChatService, TurnResult
 from app.health import check_database
 from app.observability import bootstrap_langsmith
 from app.rag.pipeline import answer, ingest_path, retrieve
@@ -163,6 +175,98 @@ def stats() -> StatsResponse:
         return StatsResponse(**get_store().stats())
     except StoreError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# ----------------------------------------------------------------------
+# M4：LangGraph 工作流（带人工审批与断点续跑）
+# ----------------------------------------------------------------------
+@lru_cache(maxsize=1)
+def get_chat_service() -> ChatService:
+    """进程级单例：复用编译好的图与 Postgres checkpointer。"""
+    return ChatService()
+
+
+def _to_chat_response(result: TurnResult) -> ChatResponse:
+    return ChatResponse(
+        thread_id=result.thread_id,
+        status=result.status,  # type: ignore[arg-type]
+        answer=result.answer,
+        pending_actions=[
+            PendingActionModel(
+                name=action.name,
+                arguments=action.arguments,
+                description=action.description,
+                allowed_decisions=action.allowed_decisions,
+            )
+            for action in result.pending_actions
+        ],
+        steps=result.steps,
+        retrieved=result.retrieved,
+        citation_ok=result.citation_ok,
+        latency_ms=result.latency_ms,
+    )
+
+
+@router.post("/v1/chat", response_model=ChatResponse, tags=["agent"])
+def chat(request: ChatRequest) -> ChatResponse:
+    """执行一轮对话（可能返回 interrupted，表示等待人工审批）。"""
+    try:
+        result = get_chat_service().start(request.message, request.thread_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return _to_chat_response(result)
+
+
+@router.post("/v1/chat/stream", tags=["agent"])
+async def chat_stream(request: ChatRequest) -> StreamingResponse:
+    """SSE 流式对话：node=图节点进度，token=逐字输出，最后 done/interrupted。
+
+    用异步实现是因为真正的 token 级流式需要 `astream_events`（穿透 agent 子图），
+    而异步 API 要求 AsyncPostgresSaver（见 app/graph/checkpoint.py）。
+    """
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            async for event in get_chat_service().astream(request.message, request.thread_id):
+                payload = json.dumps(event, ensure_ascii=False)
+                yield f"event: {event['event']}\ndata: {payload}\n\n"
+        except Exception as exc:  # noqa: BLE001 - 流式接口用事件报错
+            payload = json.dumps({"event": "error", "message": str(exc)}, ensure_ascii=False)
+            yield f"event: error\ndata: {payload}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/v1/approvals/{thread_id}", response_model=ChatResponse, tags=["agent"])
+def approve(thread_id: str, request: ApprovalRequest) -> ChatResponse:
+    """审批：approve 继续执行被拦截的工具；reject 取消并让模型向用户解释。"""
+    try:
+        result = get_chat_service().resume(
+            thread_id, decision=request.decision, message=request.message
+        )
+    except StoreError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return _to_chat_response(result)
+
+
+@router.get("/v1/threads/{thread_id}", response_model=ThreadStateResponse, tags=["agent"])
+def thread_state(thread_id: str) -> ThreadStateResponse:
+    """查看会话状态：验证"进程重启后状态还在"最直接的接口。"""
+    try:
+        data = get_chat_service().get_thread(thread_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return ThreadStateResponse(**data)
+
+
+@router.get("/v1/tickets", response_model=list[TicketModel], tags=["agent"])
+def list_tickets() -> list[TicketModel]:
+    """模拟业务后台里已创建的工单（用于演示审批确实产生/不产生副作用）。"""
+    return [TicketModel(**ticket) for ticket in get_backend().list_tickets()]
 
 
 def _resolve_ingest_path(raw_path: str) -> Path:

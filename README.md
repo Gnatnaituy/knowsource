@@ -27,7 +27,8 @@
   - 讲解：[docs/m2-tuning.md](docs/m2-tuning.md) · 评估集：[data/eval/](data/eval/README.md)
 - [x] **M3 工具化与 Agent**：三个工具（检索/查订单/建工单）、`create_agent` + middleware、多轮 CLI
   - 讲解：[docs/m3-agent.md](docs/m3-agent.md)
-- [ ] **M4 LangGraph 工作流**：状态图、Checkpointer、人工审批、流式输出
+- [x] **M4 LangGraph 工作流**：状态图（检索-评分-改写）、Postgres Checkpointer、人工审批、SSE 流式
+  - 讲解：[docs/m4-graph.md](docs/m4-graph.md)
 - [ ] **M5 记忆与多轮**：短期摘要、长期偏好（LangGraph Store）
 - [ ] **M6 前端与收官**：Streamlit/Next.js、CI、评估门禁、成本统计
 
@@ -70,7 +71,14 @@ make eval
 uv run python -m app.scripts.chat "订单 A123 到哪了？"
 uv run python -m app.scripts.chat "充电宝保修多久？"
 uv run python -m app.scripts.chat "订单 A123 收到有划痕，帮我建工单换货"
-make chat    # 交互式多轮
+make chat    # 交互式多轮（M3 Agent）
+
+# 6.8 图工作流（M4）：检索/评分/审批/断点续跑 + SSE 流式
+make chat-graph
+uv run python -m app.scripts.graph_chat "订单 C789 已签收，音箱有划痕，帮我建工单" --json
+# 输出 interrupted + pending_action；然后：
+uv run python -m app.scripts.graph_chat --approve --thread <thread_id>
+# 或起 API 用 /v1/chat/stream 看逐字输出
 
 # 7. 起 API，打开 http://127.0.0.1:8000/docs
 make api
@@ -105,7 +113,8 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 | `make ingest` / `make ingest-raw` | 摄取示例知识库 / 摄取 `data/raw` 里自己的文档 |
 | `make ask Q="问题"` | 基于知识库问答（带引用） |
 | `make retrieve Q="问题"` | 只检索不生成，不花 token |
-| `make chat` | 智能客服 Agent（交互式多轮；也可 `make chat Q="问题"`） |
+| `make chat` | M3 Agent（模型自主决定调工具） |
+| `make chat-graph` | M4 图工作流（检索→评分→审批→续跑，SSE 流式） |
 | `make stats` | 查看知识库块数 / 模型 / 分块参数 |
 | `make eval` | 快速评估（10 题 × vector / hybrid / hybrid_rerank） |
 | `make eval-full` | 全量评估（50 题 × 3 种策略） |
@@ -149,6 +158,13 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │   │   ├── retriever.py      #   三种策略编排：vector / hybrid / hybrid_rerank
 │   │   ├── prompts.py        #   RAG prompt + 引用编号
 │   │   └── pipeline.py       #   ingest_path / retrieve / answer
+│   ├── graph/                # M4 LangGraph 工作流
+│   │   ├── state.py          #   图状态（messages/route/retrieved/steps）
+│   │   ├── routing.py        #   LLM 路由 / 相关性评分 / query 改写
+│   │   ├── nodes.py          #   7 个节点（含上下文注入、引用校验）
+│   │   ├── build.py          #   StateGraph 组装 + 条件边（改写重查循环）
+│   │   ├── checkpoint.py     #   Postgres/AsyncPostgres checkpointer
+│   │   └── service.py        #   start / resume / stream / get_thread
 │   ├── agent/                # M3 Agent 层
 │   │   ├── business.py       #   模拟业务后台：订单 / 工单（可注入替身）
 │   │   ├── tools.py          #   三个工具 + Pydantic 参数契约
@@ -158,7 +174,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │       ├── metrics.py        #   纯函数指标（命中/召回/MRR/覆盖/引用/拒答）
 │       ├── dataset.py        #   评估集加载与严格校验
 │       └── runner.py         #   批量执行 + LangSmith evaluator
-├── tests/                    # 48 个测试，默认离线
+├── tests/                    # 68 个测试，默认离线
 └── data/
     ├── raw/                  # 放你自己的文档
     ├── eval/                 # 评估集：qa.jsonl（50 题）+ qa_hard.jsonl（12 题困难子集）

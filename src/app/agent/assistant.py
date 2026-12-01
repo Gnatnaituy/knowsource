@@ -37,6 +37,7 @@ from typing import Any
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
+    HumanInTheLoopMiddleware,
     ModelCallLimitMiddleware,
     PIIMiddleware,
     SummarizationMiddleware,
@@ -87,25 +88,41 @@ class AgentTurn:
         return bool(self.tool_calls)
 
 
-def build_middleware(model: BaseChatModel) -> list[Any]:
-    """middleware 的顺序有讲究：先脱敏（PII），再做限流/重试，最后摘要。"""
-    return [
-        # 合规：进入模型前把邮箱/卡号打码（trace 里也不会出现明文）
-        PIIMiddleware("email", strategy="redact", apply_to_input=True),
-        PIIMiddleware("credit_card", strategy="mask", apply_to_input=True),
-        # 成本与死循环：单轮工具调用上限
-        ToolCallLimitMiddleware(run_limit=MAX_TOOL_CALLS_PER_TURN, exit_behavior="continue"),
-        # 可靠性：工具失败自动重试一次，仍失败则把错误信息交给模型处理
-        ToolRetryMiddleware(max_retries=1, on_failure="continue"),
-        # 兜底：模型调用次数上限（防止工具上限之后还有别的循环路径）
-        ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS_PER_TURN, exit_behavior="end"),
-        # 长对话压缩：超过阈值自动把早期消息摘要掉（M5 展开讲）
-        SummarizationMiddleware(
-            model=model,
-            trigger=("messages", SUMMARIZE_AFTER_MESSAGES),
-            keep=("messages", KEEP_RECENT_MESSAGES),
-        ),
-    ]
+def build_middleware(
+    model: BaseChatModel,
+    *,
+    approve_tools: dict[str, bool] | None = None,
+) -> list[Any]:
+    """middleware 的顺序有讲究：先审批，再脱敏，然后限流/重试，最后摘要。
+
+    Args:
+        approve_tools: 需要人工审批的工具 -> 是否开启。
+            M4 的图工作流传 {"create_ticket": True}：
+            工具执行前会 interrupt，等 `Command(resume=...)` 批准后才真正执行。
+    """
+    middleware: list[Any] = []
+    if approve_tools:
+        middleware.append(HumanInTheLoopMiddleware(interrupt_on=approve_tools))
+    middleware.extend(
+        [
+            # 合规：进入模型前把邮箱/卡号打码（trace 里也不会出现明文）
+            PIIMiddleware("email", strategy="redact", apply_to_input=True),
+            PIIMiddleware("credit_card", strategy="mask", apply_to_input=True),
+            # 成本与死循环：单轮工具调用上限
+            ToolCallLimitMiddleware(run_limit=MAX_TOOL_CALLS_PER_TURN, exit_behavior="continue"),
+            # 可靠性：工具失败自动重试一次，仍失败则把错误信息交给模型处理
+            ToolRetryMiddleware(max_retries=1, on_failure="continue"),
+            # 兜底：模型调用次数上限（防止工具上限之后还有别的循环路径）
+            ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS_PER_TURN, exit_behavior="end"),
+            # 长对话压缩：超过阈值自动把早期消息摘要掉（M5 展开讲）
+            SummarizationMiddleware(
+                model=model,
+                trigger=("messages", SUMMARIZE_AFTER_MESSAGES),
+                keep=("messages", KEEP_RECENT_MESSAGES),
+            ),
+        ]
+    )
+    return middleware
 
 
 def build_agent(
@@ -113,6 +130,7 @@ def build_agent(
     settings: Settings | None = None,
     model: BaseChatModel | None = None,
     tools: list[BaseTool] | None = None,
+    approve_tools: dict[str, bool] | None = None,
 ) -> Any:
     """构建 agent（返回编译后的 LangGraph 图）。
 
@@ -128,7 +146,7 @@ def build_agent(
         chat_model,
         agent_tools,
         system_prompt=AGENT_SYSTEM_PROMPT,
-        middleware=build_middleware(chat_model),
+        middleware=build_middleware(chat_model, approve_tools=approve_tools),
         name="kb_assistant",
     )
 

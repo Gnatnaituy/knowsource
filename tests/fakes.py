@@ -20,8 +20,8 @@ from typing import Any
 
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from pydantic import Field, PrivateAttr
 
 
@@ -54,6 +54,40 @@ class ScriptedToolCallingModel(BaseChatModel):
         message = self.responses[self._index]
         self._index += 1
         return ChatResult(generations=[ChatGeneration(message=message)])
+
+    def _stream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ):
+        """把脚本消息拆成字符块，模拟真实模型的 token 流。"""
+        if self._index >= len(self.responses):
+            raise RuntimeError("脚本已用完")
+        self.seen_messages.append(list(messages))
+        message = self.responses[self._index]
+        self._index += 1
+
+        if message.tool_calls:
+            yield ChatGenerationChunk(
+                message=AIMessageChunk(content="", tool_calls=message.tool_calls)
+            )
+            return
+
+        text = message.content if isinstance(message.content, str) else ""
+        for start in range(0, len(text), 4):
+            yield ChatGenerationChunk(message=AIMessageChunk(content=text[start : start + 4]))
+
+    async def _astream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ):
+        for chunk in self._stream(messages, stop, run_manager, **kwargs):
+            yield chunk
 
     def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedToolCallingModel:
         # create_agent 会用 bind_tools 把工具 schema 交给模型；这里只记录，便于断言

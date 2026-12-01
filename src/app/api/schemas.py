@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -72,3 +74,56 @@ class StatsResponse(BaseModel):
     chunk_size: int
     chunk_overlap: int
     top_k: int
+
+
+# ======================================================================
+# M4：图工作流
+# ======================================================================
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000, description="用户消息")
+    thread_id: str | None = Field(
+        default=None, description="会话 ID；不传则自动生成。同一个 thread_id 共享对话状态"
+    )
+
+
+class PendingActionModel(BaseModel):
+    name: str = Field(description="待审批的工具名")
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    description: str = ""
+    allowed_decisions: list[str] = Field(default_factory=list)
+
+
+class ChatResponse(BaseModel):
+    thread_id: str
+    status: Literal["completed", "interrupted"]
+    answer: str
+    pending_actions: list[PendingActionModel] = Field(default_factory=list)
+    steps: list[str] = Field(default_factory=list, description="图节点执行轨迹")
+    retrieved: list[dict] = Field(default_factory=list, description="本轮检索到的片段")
+    citation_ok: bool | None = None
+    latency_ms: int = 0
+
+
+class ApprovalRequest(BaseModel):
+    decision: Literal["approve", "reject"] = Field(default="approve", description="审批决定")
+    message: str | None = Field(default=None, description="拒绝时给用户的说明")
+
+
+class ThreadStateResponse(BaseModel):
+    thread_id: str
+    message_count: int
+    next: list[str] = Field(description="下次恢复时将要执行的节点")
+    interrupted: bool
+    pending_actions: list[dict] = Field(default_factory=list)
+    route: str | None = None
+    steps: list[str] = Field(default_factory=list)
+    citation_ok: bool | None = None
+
+
+class TicketModel(BaseModel):
+    ticket_id: str
+    order_id: str
+    issue: str
+    priority: str
+    status: str
+    created_at: str

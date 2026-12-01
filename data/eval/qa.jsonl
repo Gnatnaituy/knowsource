@@ -1,0 +1,50 @@
+{"id": "q001", "question": "七天无理由退货的期限是多久？", "answer": "自签收次日 0 点起 7 个自然日内。", "sources": ["客服-退款与售后政策.md"], "must_have": ["7 个自然日"], "type": "fact"}
+{"id": "q002", "question": "退货申请提交后多久完成审核？", "answer": "客服在收到退货申请后 24 小时内完成审核。", "sources": ["客服-退款与售后政策.md"], "must_have": ["24 小时"], "type": "fact"}
+{"id": "q003", "question": "仓库验收合格后多久发起退款？", "answer": "3 个工作日内发起退款。", "sources": ["客服-退款与售后政策.md"], "must_have": ["3 个工作日"], "type": "fact"}
+{"id": "q004", "question": "银行卡支付的退款多久到账？", "answer": "3~7 个工作日。", "sources": ["客服-退款与售后政策.md"], "must_have": ["3~7 个工作日"], "type": "table"}
+{"id": "q005", "question": "余额支付的退款多久到账？", "answer": "实时到账。", "sources": ["客服-退款与售后政策.md"], "must_have": ["实时到账"], "type": "fact"}
+{"id": "q006", "question": "无理由退货的运费由谁承担？", "answer": "由用户承担。", "sources": ["客服-退款与售后政策.md"], "must_have": ["用户承担"], "type": "fact"}
+{"id": "q007", "question": "质量问题导致的退货运费谁承担？", "answer": "商城承担，用户先垫付，退款时一并退还。", "sources": ["客服-退款与售后政策.md"], "must_have": ["商城承担"], "type": "multi_hop"}
+{"id": "q008", "question": "换货的期限是多久？", "answer": "签收后 15 天内可申请，免运费。", "sources": ["客服-退款与售后政策.md"], "must_have": ["15 天"], "type": "fact"}
+{"id": "q009", "question": "商品未标注保修期时默认保修多久？", "answer": "默认 12 个月。", "sources": ["客服-退款与售后政策.md"], "must_have": ["12 个月"], "type": "fact"}
+{"id": "q010", "question": "哪些商品不支持七天无理由退货？", "answer": "定制类商品、拆封后的食品/保健品/化妆品/贴身衣物、已激活的数码产品、特价清仓商品。", "sources": ["客服-退款与售后政策.md"], "must_have": ["定制类", "已激活"], "type": "table"}
+{"id": "q011", "question": "订单完成后多久内可以申请开票？", "answer": "30 个自然日内。", "sources": ["客服-发票与报销指引.md"], "must_have": ["30 个自然日"], "type": "fact"}
+{"id": "q012", "question": "电子普通发票多久开具？", "answer": "提交后 1 个工作日内开具并发送邮箱。", "sources": ["客服-发票与报销指引.md"], "must_have": ["1 个工作日"], "type": "fact"}
+{"id": "q013", "question": "增值税专用发票需要提供哪些资料？", "answer": "企业全称、税号、注册地址、电话、开户行、账号。", "sources": ["客服-发票与报销指引.md"], "must_have": ["开户行", "账号"], "type": "table"}
+{"id": "q014", "question": "发票抬头开错后多久内可以换开？", "answer": "开票后 90 天内可申请换开。", "sources": ["客服-发票与报销指引.md"], "must_have": ["90 天"], "type": "fact"}
+{"id": "q015", "question": "电子普通发票红冲需要多久处理？", "answer": "财务 3 个工作日内处理。", "sources": ["客服-发票与报销指引.md"], "must_have": ["3 个工作日"], "type": "fact"}
+{"id": "q016", "question": "发票金额和实付金额不一致的原因？", "answer": "发票按商品实付金额开具，不含运费、优惠券抵扣部分。", "sources": ["客服-发票与报销指引.md"], "must_have": ["实付金额", "运费"], "type": "multi_hop"}
+{"id": "q017", "question": "优惠券和积分抵扣的部分能开票吗？", "answer": "不能。", "sources": ["客服-发票与报销指引.md"], "must_have": ["不能"], "type": "fact"}
+{"id": "q018", "question": "现货商品 17:00 前付款什么时候发货？", "answer": "当日发货。", "sources": ["物流-配送时效与运费.md"], "must_have": ["当日发货"], "type": "fact"}
+{"id": "q019", "question": "江浙沪标准快递的配送时效？", "answer": "1~2 天。", "sources": ["物流-配送时效与运费.md"], "must_have": ["1~2 天"], "type": "table"}
+{"id": "q020", "question": "满多少元包邮？", "answer": "满 99 元包邮，偏远地区满 199 元包邮。", "sources": ["物流-配送时效与运费.md"], "must_have": ["99 元"], "type": "fact"}
+{"id": "q021", "question": "未满包邮门槛时标准快递的运费？", "answer": "8 元/单。", "sources": ["物流-配送时效与运费.md"], "must_have": ["8 元"], "type": "fact"}
+{"id": "q022", "question": "顺丰特快的运费是多少？", "answer": "18 元/单。", "sources": ["物流-配送时效与运费.md"], "must_have": ["18 元"], "type": "fact"}
+{"id": "q023", "question": "物流停滞超过多久可以联系客服查件？", "answer": "超过 72 小时。", "sources": ["物流-配送时效与运费.md"], "must_have": ["72 小时"], "type": "fact"}
+{"id": "q024", "question": "签收后发现少件，需要在多久内提供开箱视频？", "answer": "48 小时内。", "sources": ["物流-配送时效与运费.md"], "must_have": ["48 小时"], "type": "fact"}
+{"id": "q025", "question": "智能音箱 S1 的麦克风阵列规格？", "answer": "4 麦克风环形阵列，支持 5 米拾音。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["4 麦克风", "5 米"], "type": "table"}
+{"id": "q026", "question": "S1 首次配网支持什么 Wi-Fi？", "answer": "仅支持 2.4G 网络首次配网。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["2.4G"], "type": "fact"}
+{"id": "q027", "question": "S1 配网成功时指示灯是什么状态？", "answer": "蓝色常亮。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["蓝色常亮"], "type": "fact"}
+{"id": "q028", "question": "S1 如何恢复出厂设置？", "answer": "长按静音键+音量加键 8 秒。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["8 秒"], "type": "fact"}
+{"id": "q029", "question": "S1 整机保修多久？", "answer": "整机保修 12 个月。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["12 个月"], "type": "fact"}
+{"id": "q030", "question": "S1 无法唤醒时怎么处理？", "answer": "检查麦克风是否被遮挡，长按静音键 2 秒取消静音。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["静音键"], "type": "fact"}
+{"id": "q031", "question": "S1 的额定功率是多少？", "answer": "20 W。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["20 W"], "type": "fact"}
+{"id": "q032", "question": "便携充电宝 P2 的电池容量是多少？", "answer": "10000mAh（额定 9800mAh）。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["10000mAh"], "type": "fact"}
+{"id": "q033", "question": "充电宝 P2 的输出功率是多少？", "answer": "USB-C 最高 20W，USB-A 最高 18W。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["20W", "18W"], "type": "table"}
+{"id": "q034", "question": "充电宝 P2 充满电需要多久？", "answer": "约 3.5 小时。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["3.5 小时"], "type": "fact"}
+{"id": "q035", "question": "如何进入充电宝的小电流模式？", "answer": "双击电源键。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["双击电源键"], "type": "fact"}
+{"id": "q036", "question": "充电宝的保修政策是什么？", "answer": "整机保修 12 个月，配件保修 3 个月。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["12 个月", "3 个月"], "type": "fact"}
+{"id": "q037", "question": "充电宝长期不使用时如何存放？", "answer": "保持约 50 百分比电量，每 3 个月充电一次。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["50", "3 个月"], "type": "multi_hop"}
+{"id": "q038", "question": "连续输错几次密码会锁定账户？锁定多久？", "answer": "连续 5 次输错锁定 30 分钟。", "sources": ["FAQ-账户与会员.md"], "must_have": ["5 次", "30 分钟"], "type": "multi_hop"}
+{"id": "q039", "question": "金卡会员的成长值门槛是多少？", "answer": "5000 成长值。", "sources": ["FAQ-账户与会员.md"], "must_have": ["5000"], "type": "fact"}
+{"id": "q040", "question": "积分抵扣的规则是什么？", "answer": "100 积分 = 1 元，单笔最多抵扣订单金额的 30%。", "sources": ["FAQ-账户与会员.md"], "must_have": ["100 积分", "30%"], "type": "table"}
+{"id": "q041", "question": "积分的有效期是多久？", "answer": "24 个月，按获得月份逐月过期。", "sources": ["FAQ-账户与会员.md"], "must_have": ["24 个月"], "type": "fact"}
+{"id": "q042", "question": "注销账户需要满足哪些条件？", "answer": "无未完成订单、无余额、无未结清的分期。", "sources": ["FAQ-账户与会员.md"], "must_have": ["未完成订单", "余额"], "type": "multi_hop"}
+{"id": "q043", "question": "一线城市出差住宿标准是多少？", "answer": "每晚上限 600 元（含税）。", "sources": ["制度-员工差旅与报销.txt"], "must_have": ["600 元"], "type": "fact"}
+{"id": "q044", "question": "一线城市出差餐补是多少？", "answer": "120 元/天。", "sources": ["制度-员工差旅与报销.txt"], "must_have": ["120 元"], "type": "fact"}
+{"id": "q045", "question": "出差结束后多久内要提交报销单？", "answer": "10 个工作日内。", "sources": ["制度-员工差旅与报销.txt"], "must_have": ["10 个工作日"], "type": "fact"}
+{"id": "q046", "question": "自驾出差如何报销？", "answer": "按 1.2 元/公里报销，过路费、停车费凭票据实报。", "sources": ["制度-员工差旅与报销.txt"], "must_have": ["1.2 元"], "type": "fact"}
+{"id": "q047", "question": "公司年会什么时候举办？", "answer": "知识库中未提及公司年会的举办时间。", "sources": [], "must_have": [], "type": "absence"}
+{"id": "q048", "question": "员工每年有多少天年假？", "answer": "知识库中未提及年假天数。", "sources": [], "must_have": [], "type": "absence"}
+{"id": "q049", "question": "会员积分可以兑换哪些礼品？", "answer": "知识库中未提及积分兑换礼品的清单。", "sources": [], "must_have": [], "type": "absence"}
+{"id": "q050", "question": "智能音箱 S1 支持哪些第三方音乐平台？", "answer": "知识库中未提及支持的音乐平台清单。", "sources": [], "must_have": [], "type": "absence"}

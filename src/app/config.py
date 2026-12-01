@@ -88,6 +88,19 @@ class Settings(BaseSettings):
     rag_fetch_k: int = Field(default=20, gt=0)  # 召回候选数（M2 rerank 用）
     rag_max_context_chars: int = Field(default=8000, gt=0)  # 拼给 LLM 的上下文上限
 
+    # ---------- 检索策略（M2） ----------
+    # vector        只用向量召回（基线）
+    # hybrid        向量 + BM25 -> RRF 融合
+    # hybrid_rerank 混合召回 -> cross-encoder 重排（默认，质量最好但多一次 API 调用）
+    rag_retrieval_mode: Literal["vector", "hybrid", "hybrid_rerank"] = "hybrid_rerank"
+    rag_rrf_k: int = Field(default=60, gt=0)  # RRF 平滑常数，业界常用 60
+    rag_vector_weight: float = Field(default=1.0, ge=0)  # 融合时向量召回的权重
+    rag_bm25_weight: float = Field(default=1.0, ge=0)  # 融合时 BM25 的权重
+
+    # ---------- 评估（M2） ----------
+    rag_eval_path: str = "data/eval/qa.jsonl"
+    rag_eval_dataset: str = "kb-eval-50"
+
     # ==================================================================
     # 能力可用性判断：这些方法决定了系统在"没配 Key"时的行为
     # ==================================================================
@@ -145,6 +158,8 @@ class Settings(BaseSettings):
                 "chunk_overlap": self.rag_chunk_overlap,
                 "top_k": self.rag_top_k,
                 "fetch_k": self.rag_fetch_k,
+                "retrieval_mode": self.rag_retrieval_mode,
+                "rrf_k": self.rag_rrf_k,
             },
         }
 

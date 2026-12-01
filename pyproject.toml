@@ -17,6 +17,8 @@ dependencies = [
     "langchain-postgres>=0.0.19",        # PGVector 向量库（真数据库，不是内存玩具）
     "langchain-text-splitters>=1.2,<2",  # 分块（LangChain 把 splitter 拆成独立包了）
     "pypdf>=7,<8",                       # PDF 解析
+    "jieba>=0.42,<1",                    # 中文分词（BM25 用）
+    "rank-bm25>=0.2.2,<1",               # BM25 实现（M2 混合检索）
     "langgraph-checkpoint-postgres>=3.2,<4",  # M4: 会话持久化 / 断点续跑
     # ---------- Web / 运行时 ----------
     "fastapi>=0.115",
@@ -48,7 +50,7 @@ packages = ["src/app"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::SyntaxWarning"]
 
 [tool.ruff]
 line-length = 100

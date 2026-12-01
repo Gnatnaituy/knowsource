@@ -128,17 +128,18 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
 - **知识点**：文档解析的脏活、chunk_size/overlap 的取舍、embedding 批处理、向量表结构、相似度检索、引用拼装。
 - **验收**：`make ingest` 后 `make ask "退款几天到账"` 返回带引用的答案；`make db-psql` 能看到 15 个块；LangSmith 里能看到 `ChatDeepSeek` 的 trace。均已实测通过 👍
 
-### M2 RAG 调优与评估 ⏱ 2~3 天
+### M2 RAG 调优与评估 ⏱ 2~3 天 ✅ 已完成
 
 - **目标**：从"能答"到"答得准"，并且**用数据证明**变好了。
 - **实现**：
   - 混合检索：向量 + BM25（Python `rank_bm25`，中文用 jieba 分词）→ RRF 融合；
   - rerank 接入（`app/rerank.py` 已就绪），top_k 可配置；
-  - query 改写：指代消解 + 同义词扩展（用 LLM 一次小调用）；
+  - ~~query 改写~~：**推迟到 M4**——单轮场景没有指代，改写没有收益；多轮里才有价值，
+    这是"用数据决定要不要做"的例子，不是漏做；
   - 建 50 题评估集 `data/eval/qa.jsonl`（问题 / 标准答案 / 出处）；
-  - `scripts/eval.py`：跑 LangSmith dataset + evaluator，输出对比表格。
+  - `scripts/eval.py`：本地指标对比 + 一键推送 LangSmith 实验（缓存预测，不重复花 token）。
 - **知识点**：chunking 策略对比、混合检索为什么有效、RRF、cross-encoder 的价值、RAG 评估指标（召回率 / 上下文精度 / 忠实度）、实验设计（一次只改一个变量）。
-- **验收**：LangSmith 上有 3 组实验（纯向量 / +BM25 / +rerank），指标表格写进 `docs/m2-eval.md`，能说出"哪一档提升来自哪个改动"。
+- **验收**：LangSmith 上有 3 组实验（纯向量 / +BM25 / +rerank），指标表格写进 [docs/m2-tuning.md](m2-tuning.md)，能说出"哪一档提升来自哪个改动"。✅ 已完成
 
 ### M3 工具化与 Agent ⏱ 2 天
 

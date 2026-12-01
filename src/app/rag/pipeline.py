@@ -15,7 +15,6 @@ import logging
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
 
 from langchain_core.documents import Document
 from langchain_core.messages import BaseMessage
@@ -26,6 +25,7 @@ from app.llm import get_chat_model
 from app.rag.loader import load_corpus
 from app.rag.models import AnswerResult, IngestReport, RetrievedChunk
 from app.rag.prompts import build_messages, extract_citations, format_context
+from app.rag.retriever import RetrievalTrace, retrieve_documents
 from app.rag.splitter import split_documents
 from app.rag.store import KnowledgeStore
 
@@ -99,34 +99,45 @@ def ingest_path(
 # ======================================================================
 # 检索
 # ======================================================================
+def retrieve_with_trace(
+    question: str,
+    *,
+    settings: Settings | None = None,
+    store: KnowledgeStore | None = None,
+    mode: str | None = None,
+    top_k: int | None = None,
+) -> RetrievalTrace:
+    """执行检索并返回全过程（向量/BM25/融合/重排各阶段的名次）。
+
+    CLI 的 --explain 用它；排查"为什么答错"时，先看这个再改 prompt。
+    """
+    return retrieve_documents(question, settings=settings, store=store, mode=mode, top_k=top_k)
+
+
 def retrieve(
     question: str,
     *,
     settings: Settings | None = None,
     store: KnowledgeStore | None = None,
+    mode: str | None = None,
     top_k: int | None = None,
-    metadata_filter: dict[str, Any] | None = None,
 ) -> list[RetrievedChunk]:
     """只做检索，不调 LLM。调试检索质量、M2 做评估都靠它。"""
-    s = settings or get_settings()
-    store = store or KnowledgeStore(s)
+    trace = retrieve_with_trace(question, settings=settings, store=store, mode=mode, top_k=top_k)
+    return [_to_chunk(doc) for doc in trace.final_hits]
 
-    hits = store.similarity_search(
-        question,
-        k=top_k or s.rag_top_k,
-        metadata_filter=metadata_filter,
+
+def _to_chunk(doc: Document) -> RetrievedChunk:
+    metadata = doc.metadata
+    score = metadata.get("_final_score")
+    return RetrievedChunk(
+        text=doc.page_content,
+        source=str(metadata.get("source", "未知")),
+        title=str(metadata.get("title", "未命名")),
+        page=metadata.get("page"),  # type: ignore[arg-type]
+        chunk_index=int(metadata.get("chunk_index", 0)),
+        score=round(float(score), 4) if score is not None else None,
     )
-    return [
-        RetrievedChunk(
-            text=doc.page_content,
-            source=str(doc.metadata.get("source", "未知")),
-            title=str(doc.metadata.get("title", "未命名")),
-            page=doc.metadata.get("page"),  # type: ignore[arg-type]
-            chunk_index=int(doc.metadata.get("chunk_index", 0)),
-            score=round(score, 4),
-        )
-        for doc, score in hits
-    ]
 
 
 # ======================================================================
@@ -138,8 +149,9 @@ def answer(
     settings: Settings | None = None,
     store: KnowledgeStore | None = None,
     top_k: int | None = None,
+    mode: str | None = None,
 ) -> AnswerResult:
-    """RAG 问答：检索 -> 拼上下文 -> 生成 -> 抽引用。"""
+    """RAG 问答：检索（可选 hybrid/rerank）-> 拼上下文 -> 生成 -> 抽引用。"""
     s = settings or get_settings()
     if not s.llm_configured():
         raise ConfigurationError(
@@ -152,7 +164,8 @@ def answer(
     if not question:
         raise ValueError("问题不能为空")
 
-    contexts = retrieve(question, settings=s, store=store, top_k=top_k)
+    trace = retrieve_with_trace(question, settings=s, store=store, mode=mode, top_k=top_k)
+    contexts = [_to_chunk(doc) for doc in trace.final_hits]
 
     if not contexts:
         model_name = _model_name(s)

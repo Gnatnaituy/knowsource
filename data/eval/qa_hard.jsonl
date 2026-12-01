@@ -1,0 +1,12 @@
+{"id": "h001", "question": "钱什么时候能退到我卡里？", "answer": "银行卡退款 3~7 个工作日到账。", "sources": ["客服-退款与售后政策.md"], "must_have": ["3~7 个工作日"], "type": "fact"}
+{"id": "h002", "question": "买了东西不想要了，多久之内能退？", "answer": "签收次日 0 点起 7 个自然日内可无理由退货。", "sources": ["客服-退款与售后政策.md"], "must_have": ["7 个自然日"], "type": "fact"}
+{"id": "h003", "question": "发票抬头写错了还能改吗？", "answer": "开票后 90 天内可以申请换开。", "sources": ["客服-发票与报销指引.md"], "must_have": ["90 天"], "type": "fact"}
+{"id": "h004", "question": "充电宝能带上飞机吗？", "answer": "知识库未提及乘机携带规定。", "sources": [], "must_have": [], "type": "absence"}
+{"id": "h005", "question": "P2 给手机充电最快能到多少瓦？", "answer": "USB-C 最高 20W，USB-A 最高 18W。", "sources": ["产品-便携充电宝P2用户手册.pdf"], "must_have": ["20W"], "type": "fact"}
+{"id": "h006", "question": "音箱怎么恢复出厂？", "answer": "长按静音键+音量加键 8 秒。", "sources": ["产品-智能音箱S1用户手册.md"], "must_have": ["8 秒"], "type": "fact"}
+{"id": "h007", "question": "出差住酒店一晚上最多能报多少钱？", "answer": "一线城市 600 元/晚，新一线 450 元，其他 350 元。", "sources": ["制度-员工差旅与报销.txt"], "must_have": ["600 元"], "type": "fact"}
+{"id": "h008", "question": "会员积分怎么折算成钱？", "answer": "100 积分 = 1 元，单笔最多抵扣订单金额的 30%。", "sources": ["FAQ-账户与会员.md"], "must_have": ["100 积分"], "type": "fact"}
+{"id": "h009", "question": "开增值税专票要审核多久？", "answer": "审核资质需要 1~2 个工作日。", "sources": ["客服-发票与报销指引.md"], "must_have": ["1~2 个工作日"], "type": "fact"}
+{"id": "h010", "question": "快递三天没动了怎么办？", "answer": "物流停滞超过 72 小时可联系客服发起查件。", "sources": ["物流-配送时效与运费.md"], "must_have": ["72 小时"], "type": "fact"}
+{"id": "h011", "question": "买的充电宝不想要了，多久内可以退？", "answer": "按七天无理由退货政策：签收次日 0 点起 7 个自然日内。", "sources": ["客服-退款与售后政策.md"], "must_have": ["7 个自然日"], "type": "multi_hop"}
+{"id": "h012", "question": "积分能不能换礼品？", "answer": "知识库未提及积分兑换礼品的清单。", "sources": [], "must_have": [], "type": "absence"}

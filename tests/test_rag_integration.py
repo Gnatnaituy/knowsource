@@ -27,6 +27,9 @@ def env() -> Iterator[tuple[Settings, KnowledgeStore]]:
         llm_provider="fake",
         embedding_provider="fake",
         langsmith_tracing=False,
+        deepseek_api_key="",
+        dashscope_api_key="",
+        langsmith_api_key="",
         # 每次测试用独立 collection，避免污染开发数据
         rag_collection=f"test_{uuid.uuid4().hex[:10]}",
     )
@@ -74,6 +77,38 @@ def test_retrieve_returns_scored_chunks(env: tuple[Settings, KnowledgeStore]) ->
     assert all(hit.score is not None for hit in hits)
     assert all(0.0 <= hit.score <= 1.0 for hit in hits if hit.score is not None)
     assert all(hit.text.strip() for hit in hits)
+
+
+def test_hybrid_retrieval_uses_bm25(env: tuple[Settings, KnowledgeStore]) -> None:
+    """混合检索：即使向量是假的，BM25 的字面匹配也能工作。"""
+    from app.rag.pipeline import retrieve_with_trace
+
+    settings, store = env
+    trace = retrieve_with_trace(
+        "退款几天到账", settings=settings, store=store, mode="hybrid", top_k=3
+    )
+
+    assert trace.mode == "hybrid"
+    assert len(trace.final_hits) == 3
+    assert trace.vector_hits, "向量召回不应为空"
+    assert trace.bm25_hits, "BM25 对'退款'应该有命中"
+    assert trace.fused_hits
+    # 融合后的块必须带 RRF 分数
+    assert all("_rrf_score" in doc.metadata for doc in trace.fused_hits)
+
+
+def test_rerank_degrades_when_not_configured(env: tuple[Settings, KnowledgeStore]) -> None:
+    """离线配置没有 DASHSCOPE_API_KEY：rerank 应该降级而不是报错。"""
+    from app.rag.pipeline import retrieve_with_trace
+
+    settings, store = env
+    trace = retrieve_with_trace(
+        "退款几天到账", settings=settings, store=store, mode="hybrid_rerank", top_k=3
+    )
+
+    assert trace.rerank_used is False
+    assert any("rerank" in warning for warning in trace.warnings)
+    assert len(trace.final_hits) == 3
 
 
 def test_answer_offline_pipeline(env: tuple[Settings, KnowledgeStore]) -> None:

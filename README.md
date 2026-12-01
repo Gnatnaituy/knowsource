@@ -23,7 +23,8 @@
 - [x] **M0 工程骨架**：配置 / 模型接入层 / LangSmith 接入 / FastAPI / 冒烟脚本 / 测试 / Docker
 - [x] **M1 文档摄取与最小可用 RAG**：PDF/MD/TXT→中文分块→Qwen 嵌入→pgvector→检索→带引用回答（实测通过）
   - 讲解：[docs/m1-rag.md](docs/m1-rag.md)
-- [ ] **M2 RAG 调优与评估**：混合检索（BM25+向量 RRF）、rerank、父子块、LangSmith 评测集
+- [x] **M2 RAG 调优与评估**：BM25 + 向量 RRF 混合检索、gte-rerank 重排、50 题评估集、LangSmith 三组实验
+  - 讲解：[docs/m2-tuning.md](docs/m2-tuning.md) · 评估集：[data/eval/](data/eval/README.md)
 - [ ] **M3 工具化与 Agent**：检索工具 + 业务工具（查订单/开工单）、`create_agent`
 - [ ] **M4 LangGraph 工作流**：状态图、Checkpointer、人工审批、流式输出
 - [ ] **M5 记忆与多轮**：短期摘要、长期偏好（LangGraph Store）
@@ -57,6 +58,12 @@ make ingest
 
 # 6. 问一个问题，看引用
 make ask Q="退款几天到账？"
+
+# 6.5 看一眼检索全过程（向量/BM25/融合/重排各阶段名次）
+uv run python -m app.scripts.ask "充电宝保修多久？" --explain
+
+# 6.6 跑一次评估（10 题 × 3 种检索策略，约 1 分钟）
+make eval
 
 # 7. 起 API，打开 http://127.0.0.1:8000/docs
 make api
@@ -92,6 +99,11 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 | `make ask Q="问题"` | 基于知识库问答（带引用） |
 | `make retrieve Q="问题"` | 只检索不生成，不花 token |
 | `make stats` | 查看知识库块数 / 模型 / 分块参数 |
+| `make eval` | 快速评估（10 题 × vector / hybrid / hybrid_rerank） |
+| `make eval-full` | 全量评估（50 题 × 3 种策略） |
+| `make eval-hard` | 困难子集评估（口语化改写 / 跨文档 / 不可回答） |
+| `make eval-push` | 全量评估并推送三组实验到 LangSmith |
+| `make eval-sync` | 只把评估集同步到 LangSmith |
 | `make db-up` / `make db-down` / `make db-reset` | 起停数据库 / 清库重来 |
 | `make db-psql` | 进 psql 手查向量表（学习检索原理最有用的命令） |
 | `make test` | 跑单元测试（默认离线，不调 API） |
@@ -119,16 +131,24 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │   ├── health.py             # 数据库 / pgvector 探活
 │   ├── api/routes.py         # HTTP 路由（薄层）
 │   ├── main.py               # FastAPI 入口
-│   ├── scripts/              # smoke / ingest / ask 三个 CLI
-│   └── rag/                  # M1 已完成
-│       ├── loader.py         #   PDF/MD/TXT 解析，保留 source/page/hash
-│       ├── splitter.py       #   中文递归分块
-│       ├── store.py          #   pgvector 封装（增量删除/检索/统计）
-│       ├── prompts.py        #   RAG prompt + 引用编号
-│       └── pipeline.py       #   ingest_path / retrieve / answer
-├── tests/                    # 33 个测试，默认离线
+│   ├── scripts/              # smoke / ingest / ask / eval 四个 CLI
+│   ├── rag/                  # M1 + M2
+│   │   ├── loader.py         #   PDF/MD/TXT 解析，保留 source/page/hash
+│   │   ├── splitter.py       #   中文递归分块
+│   │   ├── store.py          #   pgvector 封装（确定性 ID / 增量删除 / 检索 / 统计）
+│   │   ├── bm25.py           #   jieba 分词 + BM25 关键词检索（内存索引）
+│   │   ├── fusion.py         #   RRF 融合（只看名次，不看分数尺度）
+│   │   ├── retriever.py      #   三种策略编排：vector / hybrid / hybrid_rerank
+│   │   ├── prompts.py        #   RAG prompt + 引用编号
+│   │   └── pipeline.py       #   ingest_path / retrieve / answer
+│   └── eval/                 # M2 评估层
+│       ├── metrics.py        #   纯函数指标（命中/召回/MRR/覆盖/引用/拒答）
+│       ├── dataset.py        #   评估集加载与严格校验
+│       └── runner.py         #   批量执行 + LangSmith evaluator
+├── tests/                    # 48 个测试，默认离线
 └── data/
     ├── raw/                  # 放你自己的文档
+    ├── eval/                 # 评估集：qa.jsonl（50 题）+ qa_hard.jsonl（12 题困难子集）
     └── fixtures/sample_kb/   # 示例知识库（电商客服/产品/行政三类文档）
 ```
 

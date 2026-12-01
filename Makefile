@@ -1,7 +1,7 @@
 # 所有命令都用 uv run，保证用的是项目虚拟环境里的解释器和依赖。
 # `make` 不带参数会打印帮助。
 .DEFAULT_GOAL := help
-.PHONY: help sync smoke api ingest ingest-raw ingest-offline ask retrieve stats db-up db-down db-reset db-logs db-psql test lint fmt check
+.PHONY: help sync smoke api ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync db-up db-down db-reset db-logs db-psql test lint fmt check
 
 help:  ## 显示所有命令
 	@echo "企业知识库 Agent 工作台 —— 常用命令"
@@ -16,6 +16,11 @@ help:  ## 显示所有命令
 	@echo "  make ask Q=\"问题\"  基于知识库问答"
 	@echo "  make retrieve Q=\"问题\"  只看检索结果（不花 token）"
 	@echo "  make stats          查看知识库统计"
+	@echo "  make eval          快速评估（10 题 × 3 种检索策略，约 1 分钟）"
+	@echo "  make eval-full     全量评估（50 题 × 3 种策略）"
+	@echo "  make eval-hard     困难子集评估（12 题，看策略区分度）"
+	@echo "  make eval-push     全量评估并推送实验到 LangSmith"
+	@echo "  make eval-sync     只同步评估集到 LangSmith"
 	@echo ""
 	@echo "  make db-up      启动 Postgres + pgvector（端口 5434）"
 	@echo "  make db-down    停止数据库（保留数据）"
@@ -56,6 +61,21 @@ retrieve:
 
 stats:
 	uv run python -m app.scripts.ask --stats
+
+eval:
+	uv run python -m app.scripts.eval
+
+eval-full:
+	uv run python -m app.scripts.eval --limit 0
+
+eval-hard:
+	uv run python -m app.scripts.eval --path data/eval/qa_hard.jsonl --limit 0
+
+eval-push:
+	uv run python -m app.scripts.eval --limit 0 --push
+
+eval-sync:
+	uv run python -m app.scripts.eval --sync-only --limit 0
 
 db-up:
 	docker compose up -d --wait db

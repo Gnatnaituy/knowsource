@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from functools import cached_property
 from typing import Any
@@ -108,14 +109,39 @@ class KnowledgeStore:
     # 写
     # ------------------------------------------------------------------
     def add_documents(self, documents: list[Document]) -> int:
-        """批量写入。PGVector 会自动调用 embeddings（内部按 chunk_size 分批请求）。"""
+        """批量写入。PGVector 会自动调用 embeddings（内部按 chunk_size 分批请求）。
+
+        这里显式指定**确定性 ID**：`sha1(collection#source#chunk_index)`。
+        为什么不用随机 uuid？
+        - 同一份文件重新摄取后，块的 ID 保持稳定，便于对比/去重/外部引用；
+        - 混合检索时可以用 ID 把"向量召回的第 2 名"和"BM25 召回的第 5 名"识别为同一个块，
+          RRF 融合才有意义（这正是 M2 的关键）。
+
+        ⚠️ 为什么 ID 里必须带 collection？
+        `langchain_pg_embedding.id` 是**全局主键**（不是 per-collection 唯一）。
+        如果只哈希 source#chunk_index，两个 collection 里相同文件会产生相同 ID，
+        第二次写入会命中主键冲突，PGVector 的 upsert 只更新 embedding/document/cmetadata，
+        **不会更新 collection_id** —— 结果就是数据悄悄写进了另一个 collection，
+        `count()` 却是 0。这个坑很隐蔽，是本项目实测踩到的（见 docs/m2-tuning.md 踩坑表）。
+        """
         if not documents:
             return 0
+
+        ids: list[str] = []
+        for doc in documents:
+            chunk_id = _chunk_id(
+                self._collection_name,
+                str(doc.metadata.get("source", "")),
+                int(doc.metadata.get("chunk_index", 0)),
+            )
+            doc.metadata = {**doc.metadata, "chunk_id": chunk_id}
+            ids.append(chunk_id)
+
         try:
-            ids = self.vectorstore.add_documents(documents)
+            written = self.vectorstore.add_documents(documents, ids=ids)
         except Exception as exc:  # noqa: BLE001
             raise StoreError(f"写入向量库失败: {exc}", original=exc) from exc
-        return len(ids)
+        return len(written)
 
     def delete_by_source(self, source: str) -> int:
         """删除某个文件的全部块。增量更新的关键：先删旧块，再写新块。
@@ -202,6 +228,72 @@ class KnowledgeStore:
             rows = conn.execute(statement, {"collection_id": collection_id}).mappings().all()
         return {row["source"]: row["doc_hash"] for row in rows if row["source"]}
 
+    def index_signature(self) -> tuple[int, str]:
+        """索引指纹：块数 + 最新摄取时间。BM25 内存索引靠它判断是否需要重建。"""
+        collection_id = self._collection_id()
+        if collection_id is None:
+            return (0, "")
+        with self.engine.connect() as conn:
+            row = (
+                conn.execute(
+                    text(
+                        f"""
+                    SELECT count(*) AS total,
+                           coalesce(max(cmetadata->>'ingested_at'), '') AS latest
+                    FROM {_EMBEDDING_TABLE}
+                    WHERE collection_id = :collection_id
+                    """
+                    ),
+                    {"collection_id": collection_id},
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return (0, "")
+        return (int(row["total"]), str(row["latest"]))
+
+    def all_documents(self) -> list[Document]:
+        """把集合里所有块读出来（BM25 需要全量语料；向量检索则不用）。
+
+        注意：这个设计只在中小规模成立（几万块以内）。
+        生产环境十万级以上应该把 BM25 放到 ES/OpenSearch 或 Postgres 全文索引里，
+        不要每次进程启动都全量加载——文档里会专门讲这个取舍。
+        """
+        collection_id = self._collection_id()
+        if collection_id is None:
+            return []
+
+        with self.engine.connect() as conn:
+            rows = (
+                conn.execute(
+                    text(
+                        f"""
+                    SELECT id, document, cmetadata
+                    FROM {_EMBEDDING_TABLE}
+                    WHERE collection_id = :collection_id
+                    ORDER BY id
+                    """
+                    ),
+                    {"collection_id": collection_id},
+                )
+                .mappings()
+                .all()
+            )
+
+        return [
+            Document(
+                page_content=str(row["document"] or ""),
+                metadata={**(row["cmetadata"] or {}), "chunk_id": row["id"]},
+            )
+            for row in rows
+            if row["document"]
+        ]
+
+    @property
+    def collection_name(self) -> str:
+        return self._collection_name
+
     def stats(self) -> dict[str, Any]:
         """给 CLI / API 看的集合概况。"""
         return {
@@ -246,3 +338,13 @@ class KnowledgeStore:
         except Exception as exc:  # noqa: BLE001
             raise StoreError(f"查询 collection 失败: {exc}", original=exc) from exc
         return str(row[0]) if row else None
+
+
+def _chunk_id(collection: str, source: str, chunk_index: int) -> str:
+    """确定性块 ID：同一 collection 内，同一文件同序号的块永远得到同一个 ID。
+
+    必须包含 collection 维度：PGVector 的主键是全表唯一的，
+    跨 collection 撞 ID 会让写入变成"更新另一个 collection 的行"。
+    """
+    raw = f"{collection}#{source}#{chunk_index}".encode()
+    return hashlib.sha1(raw).hexdigest()[:24]

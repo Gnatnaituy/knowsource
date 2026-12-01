@@ -17,11 +17,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from langchain_core.documents import Document
-from langchain_core.messages import BaseMessage
 
 from app.config import Settings, get_settings
 from app.errors import ConfigurationError
 from app.llm import get_chat_model
+from app.messages import message_text
 from app.rag.loader import load_corpus
 from app.rag.models import AnswerResult, IngestReport, RetrievedChunk
 from app.rag.prompts import build_messages, extract_citations, format_context
@@ -195,7 +195,7 @@ def answer(
 
     model = get_chat_model(s, temperature=0)  # RAG 要稳定，温度设 0
     response = model.invoke(messages)
-    answer_text = _message_text(response)
+    answer_text = message_text(response)
 
     return AnswerResult(
         question=question,
@@ -205,26 +205,6 @@ def answer(
         latency_ms=int((time.perf_counter() - started) * 1000),
         model=_model_name(s),
     )
-
-
-def _message_text(message: BaseMessage) -> str:
-    """兼容 LangChain 1.x 的 content blocks 格式。
-
-    1.x 起，部分 provider 的 `message.content` 可能是
-    `[{"type": "text", "text": "..."}]` 这样的块列表，而不是纯字符串。
-    这个小函数避免上层到处写类型判断。
-    """
-    content = message.content
-    if isinstance(content, str):
-        return content.strip()
-
-    parts: list[str] = []
-    for block in content:  # type: ignore[union-attr]
-        if isinstance(block, str):
-            parts.append(block)
-        elif isinstance(block, dict) and block.get("type") == "text":
-            parts.append(str(block.get("text", "")))
-    return "".join(parts).strip()
 
 
 def _model_name(settings: Settings) -> str:

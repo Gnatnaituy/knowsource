@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from functools import cached_property
+from functools import cached_property, lru_cache
 from typing import Any
 
 from langchain_core.documents import Document
@@ -348,3 +348,14 @@ def _chunk_id(collection: str, source: str, chunk_index: int) -> str:
     """
     raw = f"{collection}#{source}#{chunk_index}".encode()
     return hashlib.sha1(raw).hexdigest()[:24]
+
+
+@lru_cache(maxsize=1)
+def get_store() -> KnowledgeStore:
+    """进程级单例。
+
+    为什么不能每次请求 new 一个 KnowledgeStore？
+    因为里面持有 SQLAlchemy Engine（连接池）。每个请求建一个 engine 会迅速打满数据库连接，
+    这是很典型的性能事故。engine 的生命周期应该是"进程"，不是"请求"。
+    """
+    return KnowledgeStore(get_settings())

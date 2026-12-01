@@ -61,3 +61,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
+
+[tool.ruff.lint.per-file-ignores]
+# prompt 是自然语言，按 100 列强断行反而伤害可读性
+"src/app/agent/prompts.py" = ["E501"]

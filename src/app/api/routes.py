@@ -9,7 +9,6 @@ M1：/v1/query（问答）、/v1/retrieve（只检索，调试用）、/v1/inges
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Response, status
@@ -30,22 +29,11 @@ from app.errors import ConfigurationError
 from app.health import check_database
 from app.observability import bootstrap_langsmith
 from app.rag.pipeline import answer, ingest_path, retrieve
-from app.rag.store import KnowledgeStore, StoreError
+from app.rag.store import StoreError, get_store
 
 router = APIRouter()
 
 DATA_DIR = (ROOT_DIR / "data").resolve()
-
-
-@lru_cache(maxsize=1)
-def get_store() -> KnowledgeStore:
-    """进程级单例。
-
-    为什么不能每次请求 new 一个 KnowledgeStore？
-    因为里面持有 SQLAlchemy Engine（连接池）。每个请求建一个 engine 会迅速打满数据库连接，
-    这是很典型的性能事故。engine 的生命周期应该是"进程"，不是"请求"。
-    """
-    return KnowledgeStore(get_settings())
 
 
 def _to_citations(result) -> list[Citation]:

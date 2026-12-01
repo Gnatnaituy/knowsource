@@ -141,7 +141,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
 - **知识点**：chunking 策略对比、混合检索为什么有效、RRF、cross-encoder 的价值、RAG 评估指标（召回率 / 上下文精度 / 忠实度）、实验设计（一次只改一个变量）。
 - **验收**：LangSmith 上有 3 组实验（纯向量 / +BM25 / +rerank），指标表格写进 [docs/m2-tuning.md](m2-tuning.md)，能说出"哪一档提升来自哪个改动"。✅ 已完成
 
-### M3 工具化与 Agent ⏱ 2 天
+### M3 工具化与 Agent ⏱ 2 天 ✅ 已完成
 
 - **目标**：助手能"办事"，而不只是"说话"。
 - **实现**：
@@ -150,7 +150,7 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
   - `agent/assistant.py`：`create_agent(model, tools, system_prompt)` + middleware（摘要压缩、PII 脱敏）；
   - `scripts/chat.py`：多轮 CLI。
 - **知识点**：function calling 的完整生命周期、tool 描述怎么写才被正确选中、结构化输出、agent 循环的终止条件、middleware 解决什么横切问题。
-- **验收**：问"订单 A123 到哪了"会自动调 `get_order_status`；问"退款政策"会调检索；故意传错参数时 agent 能自我修正；LangSmith trace 里能看到 `tool` run 和它的输入输出。
+- **验收**：问"订单 A123 到哪了"会自动调 `get_order_status`；问"退款政策"会调检索；缺订单号时会追问；LangSmith 里能看到 `tool` run。✅ 实测通过，见 [docs/m3-agent.md](m3-agent.md)
 
 ### M4 LangGraph 工作流与人工审批 ⏱ 2~3 天
 

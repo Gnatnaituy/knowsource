@@ -1,0 +1,46 @@
+[
+  {
+    "order_id": "A123",
+    "status": "已发货",
+    "carrier": "顺丰速运",
+    "tracking_no": "SF1234567890",
+    "items": [{"name": "星海智能音箱 S1", "qty": 1}],
+    "amount": 499.0,
+    "created_at": "2026-11-28 14:02",
+    "estimated_delivery": "2026-12-02",
+    "latest_event": "2026-12-01 09:12 快件已到达【上海转运中心】"
+  },
+  {
+    "order_id": "B456",
+    "status": "待发货",
+    "carrier": null,
+    "tracking_no": null,
+    "items": [{"name": "便携充电宝 P2", "qty": 2}],
+    "amount": 258.0,
+    "created_at": "2026-12-01 08:30",
+    "estimated_delivery": "2026-12-03",
+    "latest_event": "2026-12-01 08:31 订单已支付，等待仓库出库"
+  },
+  {
+    "order_id": "C789",
+    "status": "已签收",
+    "carrier": "京东物流",
+    "tracking_no": "JD9876543210",
+    "items": [{"name": "星海智能音箱 S1", "qty": 1}],
+    "amount": 499.0,
+    "created_at": "2026-11-25 19:40",
+    "estimated_delivery": "2026-11-30",
+    "latest_event": "2026-11-30 18:20 已由本人签收"
+  },
+  {
+    "order_id": "D001",
+    "status": "退款中",
+    "carrier": "顺丰速运",
+    "tracking_no": "SF5556667778",
+    "items": [{"name": "智能音箱 S1 保护套", "qty": 1}],
+    "amount": 79.0,
+    "created_at": "2026-11-20 11:05",
+    "estimated_delivery": null,
+    "latest_event": "2026-11-29 15:00 退货已签收，等待仓库验收后发起退款"
+  }
+]

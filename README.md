@@ -25,7 +25,8 @@
   - 讲解：[docs/m1-rag.md](docs/m1-rag.md)
 - [x] **M2 RAG 调优与评估**：BM25 + 向量 RRF 混合检索、gte-rerank 重排、50 题评估集、LangSmith 三组实验
   - 讲解：[docs/m2-tuning.md](docs/m2-tuning.md) · 评估集：[data/eval/](data/eval/README.md)
-- [ ] **M3 工具化与 Agent**：检索工具 + 业务工具（查订单/开工单）、`create_agent`
+- [x] **M3 工具化与 Agent**：三个工具（检索/查订单/建工单）、`create_agent` + middleware、多轮 CLI
+  - 讲解：[docs/m3-agent.md](docs/m3-agent.md)
 - [ ] **M4 LangGraph 工作流**：状态图、Checkpointer、人工审批、流式输出
 - [ ] **M5 记忆与多轮**：短期摘要、长期偏好（LangGraph Store）
 - [ ] **M6 前端与收官**：Streamlit/Next.js、CI、评估门禁、成本统计
@@ -65,6 +66,12 @@ uv run python -m app.scripts.ask "充电宝保修多久？" --explain
 # 6.6 跑一次评估（10 题 × 3 种检索策略，约 1 分钟）
 make eval
 
+# 6.7 试试会"办事"的 Agent（查订单 / 建工单 / 知识库问答）
+uv run python -m app.scripts.chat "订单 A123 到哪了？"
+uv run python -m app.scripts.chat "充电宝保修多久？"
+uv run python -m app.scripts.chat "订单 A123 收到有划痕，帮我建工单换货"
+make chat    # 交互式多轮
+
 # 7. 起 API，打开 http://127.0.0.1:8000/docs
 make api
 ```
@@ -98,6 +105,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 | `make ingest` / `make ingest-raw` | 摄取示例知识库 / 摄取 `data/raw` 里自己的文档 |
 | `make ask Q="问题"` | 基于知识库问答（带引用） |
 | `make retrieve Q="问题"` | 只检索不生成，不花 token |
+| `make chat` | 智能客服 Agent（交互式多轮；也可 `make chat Q="问题"`） |
 | `make stats` | 查看知识库块数 / 模型 / 分块参数 |
 | `make eval` | 快速评估（10 题 × vector / hybrid / hybrid_rerank） |
 | `make eval-full` | 全量评估（50 题 × 3 种策略） |
@@ -131,7 +139,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │   ├── health.py             # 数据库 / pgvector 探活
 │   ├── api/routes.py         # HTTP 路由（薄层）
 │   ├── main.py               # FastAPI 入口
-│   ├── scripts/              # smoke / ingest / ask / eval 四个 CLI
+│   ├── scripts/              # smoke / ingest / ask / eval / chat 五个 CLI
 │   ├── rag/                  # M1 + M2
 │   │   ├── loader.py         #   PDF/MD/TXT 解析，保留 source/page/hash
 │   │   ├── splitter.py       #   中文递归分块
@@ -141,6 +149,11 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │   │   ├── retriever.py      #   三种策略编排：vector / hybrid / hybrid_rerank
 │   │   ├── prompts.py        #   RAG prompt + 引用编号
 │   │   └── pipeline.py       #   ingest_path / retrieve / answer
+│   ├── agent/                # M3 Agent 层
+│   │   ├── business.py       #   模拟业务后台：订单 / 工单（可注入替身）
+│   │   ├── tools.py          #   三个工具 + Pydantic 参数契约
+│   │   ├── prompts.py        #   system prompt（工具路由规则）
+│   │   └── assistant.py      #   create_agent + middleware + run_turn
 │   └── eval/                 # M2 评估层
 │       ├── metrics.py        #   纯函数指标（命中/召回/MRR/覆盖/引用/拒答）
 │       ├── dataset.py        #   评估集加载与严格校验
@@ -149,6 +162,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 └── data/
     ├── raw/                  # 放你自己的文档
     ├── eval/                 # 评估集：qa.jsonl（50 题）+ qa_hard.jsonl（12 题困难子集）
+    ├── fixtures/business/    # 模拟订单数据（Agent 工具用）
     └── fixtures/sample_kb/   # 示例知识库（电商客服/产品/行政三类文档）
 ```
 

@@ -218,7 +218,9 @@ docker tag docker.m.daocloud.io/pgvector/pgvector:pg17 pgvector/pgvector:pg17
 ```
 .
 ├── pyproject.toml            # 依赖 + ruff/pytest 配置
-├── docker-compose.yml        # Postgres 17 + pgvector
+├── Dockerfile                # 运行镜像（API 与 UI 共用，含 Streamlit 依赖）
+├── docker-compose.yml        # 三容器编排：db + api + ui
+├── deploy/nginx/             # 二级路径反代示例（/knowsource/）
 ├── infra/init.sql            # 建 vector 扩展
 ├── docs/
 │   ├── ROADMAP.md            # 全景设计：架构、里程碑、每阶段验收标准

@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     rag_eval_path: str = "data/eval/qa.jsonl"
     rag_eval_dataset: str = "kb-eval-50"
 
+    # ---------- 记忆（M5） ----------
+    # postgres = LangGraph PostgresStore（跨会话持久化）；memory = 进程内（测试用）
+    memory_backend: Literal["postgres", "memory"] = "postgres"
+    memory_top_k: int = Field(default=5, gt=0)  # 每轮注入多少条长期记忆
+    memory_compact_after: int = Field(default=20, gt=2)  # 消息数超过多少触发压缩
+    memory_keep_recent: int = Field(default=6, ge=1)  # 压缩后保留最近几条
+
     # ==================================================================
     # 能力可用性判断：这些方法决定了系统在"没配 Key"时的行为
     # ==================================================================
@@ -152,6 +159,12 @@ class Settings(BaseSettings):
                 "api_key": mask_secret(self.langsmith_api_key),
             },
             "database": {"url": _safe_db_url(self.database_url)},
+            "memory": {
+                "backend": self.memory_backend,
+                "top_k": self.memory_top_k,
+                "compact_after": self.memory_compact_after,
+                "keep_recent": self.memory_keep_recent,
+            },
             "rag": {
                 "collection": self.rag_collection,
                 "chunk_size": self.rag_chunk_size,

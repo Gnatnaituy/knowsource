@@ -166,12 +166,14 @@ observability.py tracers.py      可观测：LangSmith + 本地 trace
 - **验收**：多轮对话中断进程重启后能接着聊；审批接口能暂停并恢复；SSE 能看到逐 token 输出；LangSmith 里 graph 的每个节点是独立 run。
   ✅ 已实测：跨进程审批续跑、approve 前无副作用、SSE 139 个 token 事件，见 [docs/m4-graph.md](m4-graph.md)
 
-### M5 记忆与多轮 ⏱ 1~2 天
+### M5 记忆与多轮 ⏱ 1~2 天 ✅ 已完成
 
 - **目标**：有"记性"，但不爆上下文。
 - **实现**：短期记忆（超长对话摘要 middleware + 保留最近 N 轮）、长期记忆（LangGraph `Store` 存用户偏好/事实，按 user_id 隔离）、记忆的写入时机（显式 vs 隐式抽取）。
 - **知识点**：上下文窗口管理、摘要触发的 token 阈值、长期记忆的读写设计、记忆污染与纠错。
 - **验收**：聊 30 轮后早期信息仍可用；换个会话仍记得用户偏好；`make db-psql` 能看到 store 表。
+  ✅ 已实测：新会话仅凭"记住的订单号"查到物流；压缩后 message_count 稳定、摘要自动生成；
+  记忆评估 3/3 通过。见 [docs/m5-memory.md](m5-memory.md)
 
 ### M6 前端、评估门禁与收官 ⏱ 2~3 天
 

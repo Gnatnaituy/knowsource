@@ -30,6 +30,7 @@ def offline_settings() -> Settings:
         llm_provider="fake",
         embedding_provider="fake",
         langsmith_tracing=False,
+        memory_backend="memory",
         deepseek_api_key="",
         dashscope_api_key="",
     )

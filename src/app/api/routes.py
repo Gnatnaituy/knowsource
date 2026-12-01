@@ -26,6 +26,7 @@ from app.api.schemas import (
     Citation,
     IngestRequest,
     IngestResponse,
+    MemoryItemModel,
     PendingActionModel,
     QueryRequest,
     QueryResponse,
@@ -39,6 +40,7 @@ from app.config import get_settings
 from app.errors import ConfigurationError
 from app.graph.service import ChatService, TurnResult
 from app.health import check_database
+from app.memory.store import get_memory_store
 from app.observability import bootstrap_langsmith
 from app.rag.pipeline import answer, ingest_path, retrieve
 from app.rag.store import StoreError, get_store
@@ -211,7 +213,9 @@ def _to_chat_response(result: TurnResult) -> ChatResponse:
 def chat(request: ChatRequest) -> ChatResponse:
     """执行一轮对话（可能返回 interrupted，表示等待人工审批）。"""
     try:
-        result = get_chat_service().start(request.message, request.thread_id)
+        result = get_chat_service().start(
+            request.message, request.thread_id, user_id=request.user_id
+        )
     except StoreError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return _to_chat_response(result)
@@ -261,6 +265,29 @@ def thread_state(thread_id: str) -> ThreadStateResponse:
     except StoreError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return ThreadStateResponse(**data)
+
+
+@router.get("/v1/memories/{user_id}", response_model=list[MemoryItemModel], tags=["memory"])
+def list_memories(user_id: str) -> list[MemoryItemModel]:
+    """查看某个用户的长期记忆（用于演示与纠错）。"""
+    items = get_memory_store().list_all(user_id)
+    return [
+        MemoryItemModel(
+            key=item.key,
+            text=item.text,
+            category=item.category,
+            created_at=item.created_at,
+            score=item.score,
+        )
+        for item in items
+    ]
+
+
+@router.delete("/v1/memories/{user_id}/{key}", tags=["memory"])
+def forget_memory(user_id: str, key: str) -> dict:
+    """删除一条长期记忆（用户说"忘掉"时用）。"""
+    get_memory_store().forget(user_id, key)
+    return {"deleted": key, "user_id": user_id}
 
 
 @router.get("/v1/tickets", response_model=list[TicketModel], tags=["agent"])

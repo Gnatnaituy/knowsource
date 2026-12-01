@@ -1,7 +1,7 @@
 # 所有命令都用 uv run，保证用的是项目虚拟环境里的解释器和依赖。
 # `make` 不带参数会打印帮助。
 .DEFAULT_GOAL := help
-.PHONY: help sync smoke api chat chat-graph ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync db-up db-down db-reset db-logs db-psql test lint fmt check
+.PHONY: help sync smoke api chat chat-graph ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
 
 help:  ## 显示所有命令
 	@echo "企业知识库 Agent 工作台 —— 常用命令"
@@ -23,6 +23,7 @@ help:  ## 显示所有命令
 	@echo "  make eval-hard     困难子集评估（12 题，看策略区分度）"
 	@echo "  make eval-push     全量评估并推送实验到 LangSmith"
 	@echo "  make eval-sync     只同步评估集到 LangSmith"
+	@echo "  make eval-memory   记忆效果评估（画像召回/偏好遵循/用户隔离）"
 	@echo ""
 	@echo "  make db-up      启动 Postgres + pgvector（端口 5434）"
 	@echo "  make db-down    停止数据库（保留数据）"
@@ -81,6 +82,9 @@ eval-hard:
 
 eval-push:
 	uv run python -m app.scripts.eval --limit 0 --push
+
+eval-memory:
+	uv run python -m app.scripts.eval_memory
 
 eval-sync:
 	uv run python -m app.scripts.eval --sync-only --limit 0

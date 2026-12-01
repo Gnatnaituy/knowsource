@@ -23,6 +23,7 @@ from rich.table import Table
 
 from app.errors import AppError
 from app.graph.service import ChatService, PendingAction, TurnResult
+from app.memory.store import get_memory_store
 
 console = Console()
 
@@ -63,6 +64,20 @@ def _print_turn(result: TurnResult, *, show_steps: bool = True) -> None:
     console.print(Panel(result.answer, title=title, border_style="green"))
 
 
+def _print_memories(user_id: str) -> None:
+    items = get_memory_store().list_all(user_id)
+    if not items:
+        console.print(f"[dim]用户 {user_id} 还没有长期记忆[/dim]")
+        return
+    table = Table(title=f"长期记忆（user_id={user_id}）", show_header=True)
+    table.add_column("key", width=20)
+    table.add_column("类型", width=10)
+    table.add_column("内容", overflow="fold")
+    for item in items:
+        table.add_row(item.key, item.category, item.text)
+    console.print(table)
+
+
 def _handle_approval(service: ChatService, thread_id: str) -> TurnResult | None:
     """交互式审批：y=批准，n=拒绝，其它=跳过。"""
     result = service.get_thread(thread_id)
@@ -89,14 +104,16 @@ def _handle_approval(service: ChatService, thread_id: str) -> TurnResult | None:
     return None
 
 
-def _run_interactive(thread_id: str | None, *, show_steps: bool) -> int:
+def _run_interactive(thread_id: str | None, *, show_steps: bool, user_id: str = "demo-user") -> int:
     service = ChatService()
     tid = thread_id
 
     console.print(
         Panel.fit(
             "[bold cyan]LangGraph 工作流客服[/bold cyan]\n"
-            "命令：/approve 审批 · /state 查看会话状态 · /new 新会话 · /exit 退出",
+            "命令：/approve 审批 · /state 会话状态 · /memories 长期记忆\n"
+            "      /new 新会话 · /exit 退出\n"
+            f"当前用户：{user_id}",
             border_style="cyan",
         )
     )
@@ -128,6 +145,9 @@ def _run_interactive(thread_id: str | None, *, show_steps: bool) -> int:
                 if resolved is not None:
                     _print_turn(resolved, show_steps=show_steps)
                 continue
+            if command in ("/memories", "/memory"):
+                _print_memories(user_id)
+                continue
             if command == "/new":
                 tid = None
                 console.print("[yellow]已开始新会话（下一个问题会创建新 thread）[/yellow]")
@@ -136,7 +156,7 @@ def _run_interactive(thread_id: str | None, *, show_steps: bool) -> int:
             continue
 
         try:
-            result = service.start(user_input, thread_id=tid)
+            result = service.start(user_input, thread_id=tid, user_id=user_id)
         except AppError as exc:
             console.print(f"[red]✗ {exc}[/red]")
             continue
@@ -158,10 +178,12 @@ def _run_interactive(thread_id: str | None, *, show_steps: bool) -> int:
         console.print()
 
 
-def _run_once(message: str, *, thread_id: str | None, as_json: bool) -> int:
+def _run_once(
+    message: str, *, thread_id: str | None, as_json: bool, user_id: str = "demo-user"
+) -> int:
     service = ChatService()
     try:
-        result = service.start(message, thread_id=thread_id)
+        result = service.start(message, thread_id=thread_id, user_id=user_id)
     except AppError as exc:
         console.print(f"[red]✗ {exc}[/red]")
         return 1
@@ -174,6 +196,7 @@ def _run_once(message: str, *, thread_id: str | None, as_json: bool) -> int:
             json.dumps(
                 {
                     "thread_id": result.thread_id,
+                    "user_id": user_id,
                     "status": result.status,
                     "answer": result.answer,
                     "steps": result.steps,
@@ -200,11 +223,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="LangGraph 工作流客服（带审批）")
     parser.add_argument("message", nargs="?", default="", help="单轮消息；不给则交互模式")
     parser.add_argument("--thread", default=None, help="会话 ID（默认新建）")
+    parser.add_argument("--user", default="demo-user", help="用户标识（长期记忆按它隔离）")
     parser.add_argument("--approve", action="store_true", help="审批指定会话的挂起动作")
     parser.add_argument("--reject", action="store_true", help="拒绝指定会话的挂起动作")
     parser.add_argument("--json", action="store_true", help="单轮输出 JSON")
     parser.add_argument("--no-steps", action="store_true", help="不显示节点路径")
+    parser.add_argument("--memories", action="store_true", help="列出当前用户的长期记忆")
     args = parser.parse_args()
+
+    if args.memories:
+        _print_memories(args.user)
+        return 0
 
     if args.approve or args.reject:
         if not args.thread:
@@ -220,8 +249,8 @@ def main() -> int:
         return 0
 
     if args.message:
-        return _run_once(args.message, thread_id=args.thread, as_json=args.json)
-    return _run_interactive(args.thread, show_steps=not args.no_steps)
+        return _run_once(args.message, thread_id=args.thread, as_json=args.json, user_id=args.user)
+    return _run_interactive(args.thread, show_steps=not args.no_steps, user_id=args.user)
 
 
 if __name__ == "__main__":

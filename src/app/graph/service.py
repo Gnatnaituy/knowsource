@@ -124,12 +124,18 @@ class ChatService:
     # ------------------------------------------------------------------
     # 同步接口
     # ------------------------------------------------------------------
-    def start(self, message: str, thread_id: str | None = None) -> TurnResult:
+    def start(
+        self,
+        message: str,
+        thread_id: str | None = None,
+        *,
+        user_id: str = "demo-user",
+    ) -> TurnResult:
         thread_id = thread_id or _new_thread_id()
         started = time.perf_counter()
         result = self.graph.invoke(
-            {"messages": [HumanMessage(content=message)]},
-            self._config(thread_id),
+            {"messages": [HumanMessage(content=message)], "user_id": user_id},
+            self._config(thread_id, user_id),
         )
         return self._to_turn(result, thread_id, started)
 
@@ -154,10 +160,14 @@ class ChatService:
                 }
             ]
 
+        # 恢复执行时也要带上 user_id（save_memory 等工具从 config 里读它）
+        state = self.graph.get_state(self._config(thread_id))
+        user_id = str((state.values or {}).get("user_id") or "demo-user")
+
         started = time.perf_counter()
         result = self.graph.invoke(
             Command(resume={"decisions": decisions}),
-            self._config(thread_id),
+            self._config(thread_id, user_id),
         )
         return self._to_turn(result, thread_id, started)
 
@@ -167,6 +177,7 @@ class ChatService:
         values: dict[str, Any] = state.values or {}
         return {
             "thread_id": thread_id,
+            "user_id": values.get("user_id") or "",
             "message_count": len(values.get("messages") or []),
             "next": list(state.next or []),
             "interrupted": bool(state.interrupts),
@@ -174,12 +185,20 @@ class ChatService:
             "route": values.get("route"),
             "steps": values.get("steps") or [],
             "citation_ok": values.get("citation_ok"),
+            "summary": values.get("summary") or "",
+            "memory_count": len(values.get("memories") or []),
         }
 
     # ------------------------------------------------------------------
     # 流式接口
     # ------------------------------------------------------------------
-    def stream(self, message: str, thread_id: str | None = None) -> Iterator[dict[str, Any]]:
+    def stream(
+        self,
+        message: str,
+        thread_id: str | None = None,
+        *,
+        user_id: str = "demo-user",
+    ) -> Iterator[dict[str, Any]]:
         """流式执行一轮对话，产出可序列化的事件（给 SSE 用）。
 
         事件类型：
@@ -192,11 +211,11 @@ class ChatService:
         """
         thread_id = thread_id or _new_thread_id()
         yield {"event": "thread", "thread_id": thread_id}
-        config = self._config(thread_id)
+        config = self._config(thread_id, user_id)
 
         try:
             for mode, chunk in self.graph.stream(
-                {"messages": [HumanMessage(content=message)]},
+                {"messages": [HumanMessage(content=message)], "user_id": user_id},
                 config,
                 stream_mode=["updates", "messages"],
             ):
@@ -238,7 +257,11 @@ class ChatService:
             }
 
     async def astream(
-        self, message: str, thread_id: str | None = None
+        self,
+        message: str,
+        thread_id: str | None = None,
+        *,
+        user_id: str = "demo-user",
     ) -> AsyncIterator[dict[str, Any]]:
         """异步流式执行（真正的 token 级输出）。
 
@@ -251,7 +274,7 @@ class ChatService:
         """
         thread_id = thread_id or _new_thread_id()
         yield {"event": "thread", "thread_id": thread_id}
-        config = self._config(thread_id)
+        config = self._config(thread_id, user_id)
 
         if self._async_graph is None:
             from app.graph.build import get_async_workflow
@@ -264,7 +287,9 @@ class ChatService:
 
         try:
             async for event in graph.astream_events(
-                {"messages": [HumanMessage(content=message)]}, config, version="v2"
+                {"messages": [HumanMessage(content=message)], "user_id": user_id},
+                config,
+                version="v2",
             ):
                 kind = event.get("event")
                 metadata = event.get("metadata") or {}
@@ -309,8 +334,11 @@ class ChatService:
     # 内部
     # ------------------------------------------------------------------
     @staticmethod
-    def _config(thread_id: str) -> dict[str, Any]:
-        return {"configurable": {"thread_id": thread_id}}
+    def _config(thread_id: str, user_id: str | None = None) -> dict[str, Any]:
+        configurable: dict[str, Any] = {"thread_id": thread_id}
+        if user_id:
+            configurable["user_id"] = user_id
+        return {"configurable": configurable}
 
     def _to_turn(self, result: dict[str, Any], thread_id: str, started: float) -> TurnResult:
         values = result if isinstance(result, dict) else {}

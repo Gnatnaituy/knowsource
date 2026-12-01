@@ -48,15 +48,17 @@ from app.graph.routing import (
     llm_grade,
     llm_rewrite,
     llm_route,
+    llm_summarize,
 )
 from app.graph.state import RETRIEVAL_ROUTES, ChatState
 from app.llm import get_chat_model
+from app.memory.store import MemoryStore, get_memory_store
 from app.rag.store import KnowledgeStore
 
 
 def after_route(state: ChatState) -> str:
-    """路由之后：需要检索就走 retrieve，否则直接进 agent。"""
-    return "retrieve" if state.get("route") in RETRIEVAL_ROUTES else "agent"
+    """记忆加载之后：需要检索就走 retrieve，否则直接注入上下文（记忆/摘要）。"""
+    return "retrieve" if state.get("route") in RETRIEVAL_ROUTES else "inject_context"
 
 
 def after_grade(state: ChatState) -> str:
@@ -82,6 +84,8 @@ def build_graph(
     rewriter: Any = None,
     store: KnowledgeStore | None = None,
     backend: BusinessBackend | None = None,
+    memory_store: MemoryStore | None = None,
+    summarizer: Any = None,
 ) -> CompiledStateGraph:
     """构建并编译工作流。
 
@@ -95,6 +99,8 @@ def build_graph(
     router_fn = router or (lambda messages: llm_route(messages, s))
     grader_fn = grader or (lambda question, documents: llm_grade(question, documents, s))
     rewriter_fn = rewriter or (lambda question: llm_rewrite(question, s))
+    summarizer_fn = summarizer or (lambda previous, messages: llm_summarize(previous, messages, s))
+    memory = memory_store or get_memory_store(s)
 
     # agent 子图：只保留订单/工单工具；create_ticket 需要人工审批。
     # streaming=True：让 SSE 能拿到逐 token 输出（非流式模型也能工作，只是粒度粗）。
@@ -102,12 +108,22 @@ def build_graph(
     agent = build_agent(
         settings=s,
         model=chat_model,
-        tools=build_graph_tools(settings=s, backend=backend),
+        tools=build_graph_tools(settings=s, backend=backend, memory=memory),
         approve_tools={"create_ticket": True},
     )
 
     builder = StateGraph(ChatState)
     builder.add_node("route", partial(nodes.route_node, router=router_fn))
+    builder.add_node("load_memory", partial(nodes.load_memory_node, memory=memory))
+    builder.add_node(
+        "compact",
+        partial(
+            nodes.compact_history_node,
+            summarizer=summarizer_fn,
+            compact_after=s.memory_compact_after,
+            keep_recent=s.memory_keep_recent,
+        ),
+    )
     builder.add_node("retrieve", partial(nodes.retrieve_node, settings=s, store=store))
     builder.add_node("grade", partial(nodes.grade_node, grader=grader_fn))
     builder.add_node("rewrite", partial(nodes.rewrite_node, rewriter=rewriter_fn))
@@ -116,15 +132,19 @@ def build_graph(
     builder.add_node("verify", nodes.verify_node)
 
     builder.add_edge(START, "route")
-    builder.add_conditional_edges("route", after_route, {"retrieve": "retrieve", "agent": "agent"})
+    builder.add_edge("route", "load_memory")
+    builder.add_conditional_edges(
+        "load_memory",
+        after_route,
+        {"retrieve": "retrieve", "inject_context": "inject_context"},
+    )
     builder.add_edge("retrieve", "grade")
     builder.add_conditional_edges(
-        "grade",
-        after_grade,
-        {"inject_context": "inject_context", "rewrite": "rewrite"},
+        "grade", after_grade, {"inject_context": "inject_context", "rewrite": "rewrite"}
     )
     builder.add_edge("rewrite", "retrieve")
-    builder.add_edge("inject_context", "agent")
+    builder.add_edge("inject_context", "compact")
+    builder.add_edge("compact", "agent")
     builder.add_edge("agent", "verify")
     builder.add_edge("verify", END)
 

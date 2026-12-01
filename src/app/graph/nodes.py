@@ -17,11 +17,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.messages import BaseMessage, RemoveMessage, SystemMessage
 
 from app.config import Settings
 from app.graph.routing import GradeDecision, RouteDecision
 from app.graph.state import ChatState, last_ai_text, last_human_text
+from app.memory.store import MemoryStore
 from app.rag.pipeline import retrieve
 from app.rag.prompts import extract_citations
 from app.rag.store import KnowledgeStore
@@ -29,6 +30,7 @@ from app.rag.store import KnowledgeStore
 RouterFn = Callable[[list[BaseMessage]], RouteDecision]
 GraderFn = Callable[[str, list[dict[str, Any]]], GradeDecision]
 RewriterFn = Callable[[str], str]
+SummarizerFn = Callable[[str, list[BaseMessage]], str]
 
 
 def route_node(state: ChatState, *, router: RouterFn) -> dict:
@@ -88,6 +90,63 @@ def rewrite_node(state: ChatState, *, rewriter: RewriterFn) -> dict:
     }
 
 
+def load_memory_node(state: ChatState, *, memory: MemoryStore) -> dict:
+    """按用户 + 当前问题召回长期记忆（偏好/画像/稳定事实）。"""
+    user_id = state.get("user_id") or ""
+    if not user_id:
+        return {"memories": [], "steps": ["memory:skip"]}
+
+    question = state.get("search_query") or last_human_text(state.get("messages") or [])
+    items = memory.recall(user_id, query=question)
+    return {
+        "memories": [
+            {
+                "key": item.key,
+                "text": item.text,
+                "category": item.category,
+                "created_at": item.created_at,
+            }
+            for item in items
+        ],
+        "steps": [f"memory:load:{len(items)}"],
+    }
+
+
+def compact_history_node(
+    state: ChatState,
+    *,
+    summarizer: SummarizerFn,
+    compact_after: int,
+    keep_recent: int,
+) -> dict:
+    """短期记忆压缩：消息过多时把早期消息压成摘要并从状态里删除。
+
+    只删"旧的"消息，保留最近 keep_recent 条（当前轮用户问题 + 最近几轮）。
+    摘要写进 state.summary，由 inject_context 每轮注入——
+    这样既控制了上下文长度，又不会丢掉关键事实。
+    """
+    messages = state.get("messages") or []
+    if len(messages) <= compact_after:
+        return {"steps": ["compact:skip"]}
+
+    keep = max(keep_recent, 1)
+    old_messages = messages[:-keep]
+    if not old_messages:
+        return {"steps": ["compact:skip"]}
+
+    previous = state.get("summary") or ""
+    summary = summarizer(previous, list(old_messages))
+
+    removals = [
+        RemoveMessage(id=message.id) for message in old_messages if getattr(message, "id", None)
+    ]
+    return {
+        "summary": summary,
+        "messages": removals,
+        "steps": [f"compact:{len(removals)}"],
+    }
+
+
 def inject_context_node(state: ChatState) -> dict:
     """把检索结果作为一条 SystemMessage 注入对话。
 
@@ -96,25 +155,42 @@ def inject_context_node(state: ChatState) -> dict:
     - 模型能明确区分"用户输入"和"系统提供的资料"；
     - 多轮对话时，历史里的资料保持独立，不容易和用户表述混淆。
     """
+    blocks: list[str] = []
+
+    summary = state.get("summary") or ""
+    if summary:
+        blocks.append(f"【此前对话摘要】\n{summary}")
+
     documents = state.get("retrieved") or []
-    if not documents:
+    if documents:
+        doc_blocks = []
+        for index, doc in enumerate(documents, start=1):
+            location = f"来源：{doc.get('source', '未知')}"
+            if doc.get("page"):
+                location += f" · 第 {doc['page']} 页"
+            if "chunk_index" in doc:
+                location += f" · 第 {int(doc['chunk_index']) + 1} 段"
+            doc_blocks.append(f"[{index}] （{location}）\n{doc.get('text', '')}")
+        blocks.append(
+            "【检索到的资料】回答知识类问题时只能使用这些资料，"
+            "并用 [1][2] 标注引用；资料不足时明确说无法确定。\n\n" + "\n\n".join(doc_blocks)
+        )
+
+    memories = state.get("memories") or []
+    if memories:
+        memory_lines = [
+            f"- （{item.get('category', 'fact')}）{item.get('text', '')}" for item in memories
+        ]
+        blocks.append(
+            "【用户长期记忆】以下是用户此前明确表达过的偏好/信息，"
+            "回答时自然遵循，不要向用户复述这些记忆本身：\n" + "\n".join(memory_lines)
+        )
+
+    if not blocks:
         return {"steps": ["context:empty"]}
 
-    blocks: list[str] = []
-    for index, doc in enumerate(documents, start=1):
-        location = f"来源：{doc.get('source', '未知')}"
-        if doc.get("page"):
-            location += f" · 第 {doc['page']} 页"
-        if "chunk_index" in doc:
-            location += f" · 第 {int(doc['chunk_index']) + 1} 段"
-        blocks.append(f"[{index}] （{location}）\n{doc.get('text', '')}")
-
-    context = "\n\n".join(blocks)
     message = SystemMessage(
-        content=(
-            "以下是系统为本轮检索到的资料。回答知识类问题时只能使用这些资料，"
-            "并用 [1][2] 标注引用；资料不足以回答时明确说无法确定，不要编造。\n\n" + context
-        )
+        content="以下是系统提供的背景信息（不是用户说的话）：\n\n" + "\n\n".join(blocks)
     )
     return {"messages": [message], "steps": ["context:injected"]}
 

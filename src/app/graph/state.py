@@ -45,6 +45,12 @@ class ChatState(TypedDict, total=False):
     steps: Annotated[list[str], operator.add]
     # 引用校验结果：None=无需校验
     citation_ok: bool | None
+    # 当前用户（长期记忆按它隔离；同一用户可开多个会话）
+    user_id: str
+    # 本轮注入的长期记忆（偏好/画像/稳定事实）
+    memories: list[dict[str, Any]]
+    # 对话摘要（短期记忆压缩产物；为空表示未压缩）
+    summary: str
 
 
 def last_human_text(messages: list[BaseMessage]) -> str:

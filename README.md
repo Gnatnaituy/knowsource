@@ -29,7 +29,8 @@
   - 讲解：[docs/m3-agent.md](docs/m3-agent.md)
 - [x] **M4 LangGraph 工作流**：状态图（检索-评分-改写）、Postgres Checkpointer、人工审批、SSE 流式
   - 讲解：[docs/m4-graph.md](docs/m4-graph.md)
-- [ ] **M5 记忆与多轮**：短期摘要、长期偏好（LangGraph Store）
+- [x] **M5 记忆与多轮**：短期对话压缩（摘要 + RemoveMessage）、长期偏好（LangGraph Store，跨会话）
+  - 讲解：[docs/m5-memory.md](docs/m5-memory.md)
 - [ ] **M6 前端与收官**：Streamlit/Next.js、CI、评估门禁、成本统计
 
 详细设计见 [docs/ROADMAP.md](docs/ROADMAP.md)；每阶段的讲解见 `docs/m*-*.md`。
@@ -73,7 +74,13 @@ uv run python -m app.scripts.chat "充电宝保修多久？"
 uv run python -m app.scripts.chat "订单 A123 收到有划痕，帮我建工单换货"
 make chat    # 交互式多轮（M3 Agent）
 
-# 6.8 图工作流（M4）：检索/评分/审批/断点续跑 + SSE 流式
+# 6.8 记忆（M5）：让 Agent 记住偏好/画像，跨会话生效
+uv run python -m app.scripts.graph_chat "记住：我的常用订单号是 A123，回答尽量简短" --user u-demo
+uv run python -m app.scripts.graph_chat "我的订单到哪了" --user u-demo      # 新会话，不再给订单号
+uv run python -m app.scripts.graph_chat --memories --user u-demo            # 查看记忆
+make eval-memory                                                             # 记忆效果评估 3 场景
+
+# 6.9 图工作流（M4）：检索/评分/审批/断点续跑 + SSE 流式
 make chat-graph
 uv run python -m app.scripts.graph_chat "订单 C789 已签收，音箱有划痕，帮我建工单" --json
 # 输出 interrupted + pending_action；然后：
@@ -115,6 +122,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 | `make retrieve Q="问题"` | 只检索不生成，不花 token |
 | `make chat` | M3 Agent（模型自主决定调工具） |
 | `make chat-graph` | M4 图工作流（检索→评分→审批→续跑，SSE 流式） |
+| `make eval-memory` | M5 记忆效果评估（画像召回/偏好遵循/用户隔离） |
 | `make stats` | 查看知识库块数 / 模型 / 分块参数 |
 | `make eval` | 快速评估（10 题 × vector / hybrid / hybrid_rerank） |
 | `make eval-full` | 全量评估（50 题 × 3 种策略） |
@@ -158,6 +166,8 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │   │   ├── retriever.py      #   三种策略编排：vector / hybrid / hybrid_rerank
 │   │   ├── prompts.py        #   RAG prompt + 引用编号
 │   │   └── pipeline.py       #   ingest_path / retrieve / answer
+│   ├── memory/               # M5 长期记忆
+│   │   └── store.py          #   LangGraph Store 封装（按 user_id 隔离）
 │   ├── graph/                # M4 LangGraph 工作流
 │   │   ├── state.py          #   图状态（messages/route/retrieved/steps）
 │   │   ├── routing.py        #   LLM 路由 / 相关性评分 / query 改写
@@ -174,7 +184,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │       ├── metrics.py        #   纯函数指标（命中/召回/MRR/覆盖/引用/拒答）
 │       ├── dataset.py        #   评估集加载与严格校验
 │       └── runner.py         #   批量执行 + LangSmith evaluator
-├── tests/                    # 68 个测试，默认离线
+├── tests/                    # 74 个测试，默认离线
 └── data/
     ├── raw/                  # 放你自己的文档
     ├── eval/                 # 评估集：qa.jsonl（50 题）+ qa_hard.jsonl（12 题困难子集）

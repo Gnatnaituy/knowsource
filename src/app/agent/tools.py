@@ -20,14 +20,16 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from langchain_core.documents import Document
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
 
 from app.agent.business import BusinessBackend, OrderNotFound, get_backend
 from app.config import Settings, get_settings
+from app.memory.store import MemoryStore
 from app.rag.pipeline import retrieve
 from app.rag.prompts import format_context
 from app.rag.store import KnowledgeStore, get_store
@@ -55,6 +57,21 @@ class GetOrderStatusInput(BaseModel):
     )
 
 
+class SaveMemoryInput(BaseModel):
+    text: str = Field(
+        description=(
+            "要长期记住的用户信息，一句话。例如「用户偏好简短回答，不要表格」"
+            "「用户常用收货城市是上海」「用户的常用订单号是 A123」"
+        ),
+        min_length=2,
+        max_length=300,
+    )
+    category: Literal["preference", "profile", "fact"] = Field(
+        default="preference",
+        description="preference=回答偏好；profile=身份画像（地区/角色）；fact=稳定事实（常用订单号等）",
+    )
+
+
 class CreateTicketInput(BaseModel):
     order_id: str = Field(
         description="关联的订单号，例如 A123。用于售后/投诉工单",
@@ -79,6 +96,7 @@ def build_tools(
     settings: Settings | None = None,
     store: KnowledgeStore | None = None,
     backend: BusinessBackend | None = None,
+    memory: MemoryStore | None = None,
     include_search: bool = True,
 ) -> list[BaseTool]:
     """构建工具列表，依赖可注入（方便测试与替换）。
@@ -168,6 +186,31 @@ def build_tools(
         )
 
     tools.extend([get_order_status, create_ticket])
+
+    if memory is not None:
+
+        @tool("save_memory", args_schema=SaveMemoryInput)
+        def save_memory(
+            text: str,
+            config: RunnableConfig,
+            category: str = "preference",
+        ) -> str:
+            """把用户的长期偏好/稳定信息写入长期记忆（跨会话生效）。
+
+            只在用户表达**长期有效**的信息时使用：回答偏好（"简短点""不要表格"）、
+            身份画像（所在城市/角色）、稳定事实（常用订单号）。
+            不要保存一次性信息，绝不保存密码、验证码、证件号、银行卡号。
+            """
+            configurable: dict[str, Any] = config.get("configurable") or {}  # type: ignore[attr-defined]
+            user_id = str(configurable.get("user_id") or "")
+            if not user_id:
+                return "保存失败：缺少用户标识（user_id），无法确定记忆归属。"
+
+            item = memory.remember(user_id, text, category=str(category))
+            return f"已写入长期记忆（{item.category}）：{item.text}"
+
+        tools.append(save_memory)
+
     return tools
 
 
@@ -175,6 +218,7 @@ def build_graph_tools(
     *,
     settings: Settings | None = None,
     backend: BusinessBackend | None = None,
+    memory: MemoryStore | None = None,
 ) -> list[BaseTool]:
-    """M4 图工作流专用工具集：检索由图负责，工具只保留订单与工单。"""
-    return build_tools(settings=settings, backend=backend, include_search=False)
+    """图工作流专用工具集：检索由图负责；可选的长期记忆写入工具。"""
+    return build_tools(settings=settings, backend=backend, memory=memory, include_search=False)

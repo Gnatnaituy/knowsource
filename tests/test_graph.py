@@ -56,7 +56,33 @@ def _build(
     grader=None,
     saver=None,
     backend: BusinessBackend | None = None,
+    memory=None,
+    summarizer=None,
 ) -> ChatService:
+    service, _ = _build_pair(
+        settings,
+        responses,
+        route=route,
+        grader=grader,
+        saver=saver,
+        backend=backend,
+        memory=memory,
+        summarizer=summarizer,
+    )
+    return service
+
+
+def _build_pair(
+    settings: Settings,
+    responses: list[AIMessage],
+    *,
+    route: str = "knowledge",
+    grader=None,
+    saver=None,
+    backend: BusinessBackend | None = None,
+    memory=None,
+    summarizer=None,
+):
     bm25.clear_cache()
     model = ScriptedToolCallingModel(responses=responses)
     graph = build_graph(
@@ -65,11 +91,13 @@ def _build(
         model=model,
         store=StubStore(_documents()),
         backend=backend or _backend(),
+        memory_store=memory,
+        summarizer=summarizer,
         router=lambda messages: RouteDecision(route=route),
         grader=grader or (lambda question, documents: GradeDecision(relevant=True)),
         rewriter=lambda question: question + "（改写）",
     )
-    return ChatService(graph=graph, settings=settings)
+    return ChatService(graph=graph, settings=settings), model
 
 
 def _tool_call(name: str, args: dict, call_id: str = "call_1") -> AIMessage:
@@ -90,9 +118,11 @@ def test_knowledge_path_runs_retrieve_grade_verify(offline_settings: Settings) -
     assert result.status == "completed"
     assert result.steps == [
         "route:knowledge",
+        "memory:load:0",
         "retrieve:1",
         "grade:relevant",
         "context:injected",
+        "compact:skip",
         "verify:ok",
     ]
     assert result.citation_ok is True

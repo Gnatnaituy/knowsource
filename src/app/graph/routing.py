@@ -74,6 +74,32 @@ _REWRITE_SYSTEM = """用户的问题在知识库中检索效果不好。请把�
 - 不要回答问题，只输出改写后的查询语句本身（一行）。"""
 
 
+_SUMMARY_SYSTEM = """你是对话压缩器。把【已有摘要】和【待压缩对话】合并成一段新的摘要。
+
+要求：
+- 不超过 200 字；
+- 保留：用户目标、已确认的事实（订单号/金额/时间）、用户偏好、未完成的待办；
+- 丢弃：寒暄、重复内容、已解决的中间过程；
+- 只输出摘要正文，不要加标题或解释。"""
+
+
+def llm_summarize(
+    previous_summary: str,
+    messages: list[BaseMessage],
+    settings: Settings | None = None,
+) -> str:
+    """短期记忆压缩：把早期消息压成一段摘要。"""
+    s = settings or get_settings()
+    if not messages:
+        return previous_summary.strip()
+
+    transcript = "\n".join(f"{message.type}: {message_text(message)[:300]}" for message in messages)
+    prompt = f"【已有摘要】\n{previous_summary or '无'}\n\n【待压缩对话】\n{transcript}"
+    model = get_chat_model(s, temperature=0)
+    response = model.invoke([SystemMessage(content=_SUMMARY_SYSTEM), HumanMessage(content=prompt)])
+    return message_text(response).strip()
+
+
 def _recent_context(messages: list[BaseMessage], limit: int = 4) -> str:
     """取最近几条消息作为路由的上下文（多轮追问需要）。"""
     recent = messages[-limit:]

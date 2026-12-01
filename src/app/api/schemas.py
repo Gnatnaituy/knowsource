@@ -84,6 +84,7 @@ class ChatRequest(BaseModel):
     thread_id: str | None = Field(
         default=None, description="会话 ID；不传则自动生成。同一个 thread_id 共享对话状态"
     )
+    user_id: str = Field(default="demo-user", description="用户标识：长期记忆按它隔离，跨会话共享")
 
 
 class PendingActionModel(BaseModel):
@@ -109,8 +110,17 @@ class ApprovalRequest(BaseModel):
     message: str | None = Field(default=None, description="拒绝时给用户的说明")
 
 
+class MemoryItemModel(BaseModel):
+    key: str
+    text: str
+    category: str
+    created_at: str
+    score: float | None = None
+
+
 class ThreadStateResponse(BaseModel):
     thread_id: str
+    user_id: str = ""
     message_count: int
     next: list[str] = Field(description="下次恢复时将要执行的节点")
     interrupted: bool
@@ -118,6 +128,8 @@ class ThreadStateResponse(BaseModel):
     route: str | None = None
     steps: list[str] = Field(default_factory=list)
     citation_ok: bool | None = None
+    summary: str = ""
+    memory_count: int = 0
 
 
 class TicketModel(BaseModel):

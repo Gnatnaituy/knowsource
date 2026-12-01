@@ -89,7 +89,7 @@ def test_chat_endpoint_maps_interrupted_result(monkeypatch) -> None:
         citation_ok=None,
         latency_ms=42,
     )
-    fake = SimpleNamespace(start=lambda message, thread_id=None: fake_result)
+    fake = SimpleNamespace(start=lambda message, thread_id=None, user_id="demo-user": fake_result)
     monkeypatch.setattr(routes, "get_chat_service", lambda: fake)
 
     resp = client.post("/v1/chat", json={"message": "帮我建工单", "thread_id": "t1"})

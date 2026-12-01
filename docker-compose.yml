@@ -1,0 +1,26 @@
+# 一条命令起数据库：make db-up
+# 为什么用 pgvector 而不是 Chroma/LanceDB？
+#   1) 真实工程里 90% 的公司已经有 Postgres，向量检索是"顺手加一层"，不是新基础设施；
+#   2) 元数据过滤 + 向量检索 + 事务可以放在一条 SQL 里，能真正理解检索在做什么；
+#   3) 面试/落地都更有说服力。
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: ai-demo-db
+    environment:
+      POSTGRES_USER: ai
+      POSTGRES_PASSWORD: ai
+      POSTGRES_DB: ai_demo
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai -d ai_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

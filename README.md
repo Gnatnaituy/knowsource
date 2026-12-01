@@ -1,0 +1,122 @@
+# 企业知识库 Agent 工作台
+
+用一个**真实可落地**的工程，把 AI 应用开发的核心知识点串起来学：
+`RAG` · `Agent` · `LangChain` · `LangGraph` · `LangSmith` · `Function Calling` · 工程化。
+
+> 不是玩具 demo：有真实数据库（Postgres + pgvector）、文档摄取管线、人工审批、
+> 评估集、可观测性、Docker 一键启动。学完能直接迁移到工作里。
+
+## 学什么（知识地图）
+
+| 知识点 | 在本工程里的落点 | 里程碑 |
+|---|---|---|
+| LangChain 核心组件 | loader / splitter / embeddings / vectorstore / retriever / LCEL / `create_agent` / middleware | M1、M3 |
+| RAG 全链路 | 解析→分块→嵌入→入库→混合检索→重排→引用→评估 | M1、M2 |
+| Function Calling | Pydantic 工具 schema、`bind_tools`、并行调用、参数校验、错误回传重试、结构化输出 | M3 |
+| Agent | 工具选择循环、ReAct 思路、middleware（摘要/审批/PII） | M3 |
+| LangGraph | StateGraph、条件边、Checkpointer 持久化、`interrupt` 人工审批、流式、多轮记忆 | M4、M5 |
+| LangSmith | 全链路 trace、数据集评测、Prompt 版本实验、线上监控 | M1→M6 |
+| 工程化 | 分层架构、配置管理、pytest、ruff、Docker、CI、健康检查、成本统计 | 全程 |
+
+## 当前进度
+
+- [x] **M0 工程骨架**：配置 / 模型接入层 / LangSmith 接入 / FastAPI / 冒烟脚本 / 测试 / Docker
+- [ ] **M1 文档摄取与最小可用 RAG**：PDF→分块→嵌入→pgvector→检索→带引用回答
+- [ ] **M2 RAG 调优与评估**：混合检索（BM25+向量 RRF）、rerank、父子块、LangSmith 评测集
+- [ ] **M3 工具化与 Agent**：检索工具 + 业务工具（查订单/开工单）、`create_agent`
+- [ ] **M4 LangGraph 工作流**：状态图、Checkpointer、人工审批、流式输出
+- [ ] **M5 记忆与多轮**：短期摘要、长期偏好（LangGraph Store）
+- [ ] **M6 前端与收官**：Streamlit/Next.js、CI、评估门禁、成本统计
+
+详细设计见 [docs/ROADMAP.md](docs/ROADMAP.md)；每阶段的讲解见 `docs/m*-*.md`。
+
+## 快速开始（5 分钟）
+
+前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)、Docker。
+
+```bash
+# 1. 安装依赖（uv 会自动使用 .python-version 里的 3.12）
+uv sync
+
+# 2. 准备配置
+cp .env.example .env
+#    然后编辑 .env，至少要填：
+#    DEEPSEEK_API_KEY=sk-...          # LLM
+#    DASHSCOPE_API_KEY=sk-...         # Embedding + Rerank（阿里云百炼）
+#    LANGSMITH_API_KEY=lsv2_pt_...    # 可观测性（可选，但没有它就少了一半收获）
+
+# 3. 起数据库
+make db-up
+
+# 4. 冒烟测试：一条命令检查环境 / Key / 连通性 / trace
+make smoke
+
+# 5. 起 API，打开 http://127.0.0.1:8000/docs
+make api
+```
+
+**没有 API Key 也能学**：`.env` 里设置 `LLM_PROVIDER=fake`、`EMBEDDING_PROVIDER=fake`，
+M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本地跑通，不花一分钱。
+
+## 常用命令
+
+| 命令 | 作用 |
+|---|---|
+| `make smoke` | 环境 + 配置 + 连通性检查 |
+| `make api` | 启动 FastAPI（热重载） |
+| `make db-up` / `make db-down` / `make db-reset` | 起停数据库 / 清库重来 |
+| `make db-psql` | 进 psql 手查向量表（学习检索原理最有用的命令） |
+| `make test` | 跑单元测试（默认离线，不调 API） |
+| `make lint` / `make fmt` | 代码检查 / 自动格式化 |
+| `make check` | lint + test，提交前跑一遍 |
+
+## 目录结构
+
+```
+.
+├── pyproject.toml            # 依赖 + ruff/pytest 配置
+├── docker-compose.yml        # Postgres 17 + pgvector
+├── infra/init.sql            # 建 vector 扩展
+├── docs/
+│   ├── ROADMAP.md            # 全景设计：架构、里程碑、每阶段验收标准
+│   └── m0-bootstrap.md       # M0 讲解 + 自测题
+├── src/app/
+│   ├── config.py             # 配置唯一入口（SecretStr 打码、能力判断）
+│   ├── errors.py             # 异常分层（配置错误 vs 业务错误）
+│   ├── bootstrap.py          # 启动初始化（日志 + LangSmith）
+│   ├── observability.py      # LangSmith 接入 + 本地 trace 打印
+│   ├── llm.py                # LLM 工厂（DeepSeek / fake）
+│   ├── embeddings.py         # Embedding 工厂（Qwen / fake）
+│   ├── rerank.py             # Rerank 适配器（DashScope 原生 API）
+│   ├── health.py             # 数据库 / pgvector 探活
+│   ├── api/routes.py         # HTTP 路由（薄层）
+│   ├── main.py               # FastAPI 入口
+│   ├── scripts/smoke.py      # M0 冒烟脚本
+│   └── rag/                  # M1 起：RAG 全链路
+├── tests/                    # 默认离线运行
+└── data/raw/                 # 放你要摄取的文档
+```
+
+## 环境变量
+
+全部见 [.env.example](.env.example)。几个容易踩的点：
+
+- `LANGSMITH_TRACING=true` 必须配合 `LANGSMITH_API_KEY`，否则只会在本地跳过追踪，不报错。
+- `DASHSCOPE_BASE_URL` 是 **OpenAI 兼容模式**（`.../compatible-mode/v1`），embedding 用它；
+  rerank 走 **原生模式**（`.../api/v1`），两者不要混。
+- 数据库端口故意用 **5434**，避免和你本机已有的 Postgres 冲突。
+
+## 常见问题
+
+**`uv sync` 报 Python 版本不对？**
+项目要求 3.12–3.14，`uv` 会按 `.python-version` 自动下载 3.12，不要用系统的 3.14 直接 pip install。
+
+**`make smoke` 说数据库连不上？**
+先 `make db-up`，再 `docker compose ps` 看健康状态；端口冲突就改 `docker-compose.yml` 和 `.env` 里的 `DATABASE_URL`。
+
+**LangSmith 网页上看不到 trace？**
+确认 `.env` 里三个变量齐全，然后重新 `make smoke`；trace 有 1~2 分钟入库延迟。另外检查 `LANGSMITH_PROJECT` 是否填的是同一个项目名。
+
+**DashScope 报 `input must be string`？**
+这是 `OpenAIEmbeddings` 默认发送 token 数组导致的，本工程已在 `embeddings.py` 里用
+`check_embedding_ctx_length=False` 修掉，换其他国产 embedding 时也要注意这一点。

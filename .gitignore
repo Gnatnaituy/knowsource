@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# 环境变量与密钥（绝对不要提交）
+.env
+.env.local
+*.key
+
+# 数据与产物
+data/raw/*
+!data/raw/.gitkeep
+data/processed/
+*.log
+.DS_Store
+
+# IDE
+.idea/
+.vscode/

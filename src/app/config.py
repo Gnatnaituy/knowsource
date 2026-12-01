@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     rag_eval_path: str = "data/eval/qa.jsonl"
     rag_eval_dataset: str = "kb-eval-50"
 
+    # ---------- API 安全（M6） ----------
+    # 设为非空后，/v1/* 写接口要求请求头 X-API-Key 匹配（学习用的轻量鉴权）
+    api_access_key: SecretStr = SecretStr("")
+
     # ---------- 记忆（M5） ----------
     # postgres = LangGraph PostgresStore（跨会话持久化）；memory = 进程内（测试用）
     memory_backend: Literal["postgres", "memory"] = "postgres"
@@ -159,6 +163,7 @@ class Settings(BaseSettings):
                 "api_key": mask_secret(self.langsmith_api_key),
             },
             "database": {"url": _safe_db_url(self.database_url)},
+            "api": {"auth_enabled": bool(self.api_access_key.get_secret_value().strip())},
             "memory": {
                 "backend": self.memory_backend,
                 "top_k": self.memory_top_k,

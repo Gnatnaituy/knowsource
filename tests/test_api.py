@@ -114,3 +114,38 @@ def test_get_chat_service_returns_service(monkeypatch) -> None:
         assert isinstance(service, ChatService)
     finally:
         routes.get_chat_service.cache_clear()
+
+
+def test_metrics_endpoint() -> None:
+    resp = client.get("/v1/metrics")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert {"requests", "latency_ms", "tokens", "routes"} <= set(body)
+    assert "p95" in body["latency_ms"]
+
+
+def test_chat_requires_api_key_when_configured(monkeypatch) -> None:
+    """配置了 API_ACCESS_KEY 后，写接口必须带正确的 X-API-Key。"""
+    from types import SimpleNamespace
+
+    from app.api import routes
+    from app.config import Settings
+    from app.graph.service import TurnResult
+
+    settings = Settings(_env_file=None, api_access_key="secret-key")  # type: ignore[call-arg]
+    monkeypatch.setattr(routes, "get_settings", lambda: settings)
+
+    # 不带 key → 401
+    resp = client.post("/v1/chat", json={"message": "你好"})
+    assert resp.status_code == 401
+
+    # 带正确 key → 通过鉴权
+    fake = SimpleNamespace(
+        start=lambda message, thread_id=None, user_id="demo-user": TurnResult(
+            thread_id="t1", status="completed", answer="ok", latency_ms=1
+        )
+    )
+    monkeypatch.setattr(routes, "get_chat_service", lambda: fake)
+    resp = client.post("/v1/chat", json={"message": "你好"}, headers={"X-API-Key": "secret-key"})
+    assert resp.status_code == 200
+    assert resp.json()["answer"] == "ok"

@@ -31,6 +31,10 @@ dependencies = [
     "python-dotenv>=1.0",
 ]
 
+[project.optional-dependencies]
+# UI 独立成可选依赖：CI / 后端开发不需要装 streamlit
+ui = ["streamlit>=1.40,<2"]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",

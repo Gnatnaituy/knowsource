@@ -33,6 +33,7 @@ from langgraph.types import Command
 from app.config import Settings, get_settings
 from app.graph.state import last_ai_text
 from app.messages import message_text
+from app.metrics import TokenUsage, UsageCollector, get_metrics
 
 # 父图里的业务节点（用于流式进度事件；子图内部节点如 model/middleware 不暴露）
 _PARENT_NODES = frozenset(
@@ -63,6 +64,8 @@ class TurnResult:
     citation_ok: bool | None = None
     latency_ms: int = 0
     message_count: int = 0
+    route: str = ""
+    total_tokens: int = 0
 
     @property
     def interrupted(self) -> bool:
@@ -132,12 +135,15 @@ class ChatService:
         user_id: str = "demo-user",
     ) -> TurnResult:
         thread_id = thread_id or _new_thread_id()
+        collector = UsageCollector()
         started = time.perf_counter()
         result = self.graph.invoke(
             {"messages": [HumanMessage(content=message)], "user_id": user_id},
-            self._config(thread_id, user_id),
+            self._config(thread_id, user_id, callbacks=[collector]),
         )
-        return self._to_turn(result, thread_id, started)
+        turn = self._to_turn(result, thread_id, started, usage=collector.usage)
+        self._record(turn, usage=collector.usage)
+        return turn
 
     def resume(
         self,
@@ -164,12 +170,15 @@ class ChatService:
         state = self.graph.get_state(self._config(thread_id))
         user_id = str((state.values or {}).get("user_id") or "demo-user")
 
+        collector = UsageCollector()
         started = time.perf_counter()
         result = self.graph.invoke(
             Command(resume={"decisions": decisions}),
-            self._config(thread_id, user_id),
+            self._config(thread_id, user_id, callbacks=[collector]),
         )
-        return self._to_turn(result, thread_id, started)
+        turn = self._to_turn(result, thread_id, started, usage=collector.usage)
+        self._record(turn, usage=collector.usage)
+        return turn
 
     def get_thread(self, thread_id: str) -> dict[str, Any]:
         """查看会话当前状态（持久化验证 / 前端恢复用）。"""
@@ -211,7 +220,11 @@ class ChatService:
         """
         thread_id = thread_id or _new_thread_id()
         yield {"event": "thread", "thread_id": thread_id}
-        config = self._config(thread_id, user_id)
+        collector = UsageCollector()
+        config = self._config(thread_id, user_id, callbacks=[collector])
+        started = time.perf_counter()
+        route = ""
+        interrupted = False
 
         try:
             for mode, chunk in self.graph.stream(
@@ -239,6 +252,8 @@ class ChatService:
         state = self.graph.get_state(config)
         values: dict[str, Any] = state.values or {}
         pending = _parse_interrupts(state.interrupts)
+        route = str(values.get("route") or "")
+        interrupted = bool(pending)
 
         if pending:
             yield {
@@ -254,7 +269,16 @@ class ChatService:
                 "steps": values.get("steps") or [],
                 "retrieved": values.get("retrieved") or [],
                 "citation_ok": values.get("citation_ok"),
+                "route": route,
+                "total_tokens": collector.usage.total_tokens,
             }
+
+        get_metrics().record(
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            status="interrupted" if interrupted else "completed",
+            route=route,
+            usage=collector.usage,
+        )
 
     async def astream(
         self,
@@ -274,7 +298,9 @@ class ChatService:
         """
         thread_id = thread_id or _new_thread_id()
         yield {"event": "thread", "thread_id": thread_id}
-        config = self._config(thread_id, user_id)
+        collector = UsageCollector()
+        config = self._config(thread_id, user_id, callbacks=[collector])
+        started = time.perf_counter()
 
         if self._async_graph is None:
             from app.graph.build import get_async_workflow
@@ -313,6 +339,7 @@ class ChatService:
         state = await graph.aget_state(config)
         values: dict[str, Any] = state.values or {}
         pending = _parse_interrupts(state.interrupts)
+        route = str(values.get("route") or "")
 
         if pending:
             yield {
@@ -328,19 +355,52 @@ class ChatService:
                 "steps": values.get("steps") or [],
                 "retrieved": values.get("retrieved") or [],
                 "citation_ok": values.get("citation_ok"),
+                "route": route,
+                "total_tokens": collector.usage.total_tokens,
             }
+
+        get_metrics().record(
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            status="interrupted" if pending else "completed",
+            route=route,
+            usage=collector.usage,
+        )
 
     # ------------------------------------------------------------------
     # 内部
     # ------------------------------------------------------------------
     @staticmethod
-    def _config(thread_id: str, user_id: str | None = None) -> dict[str, Any]:
+    def _record(turn: TurnResult, usage: TokenUsage | None = None) -> None:
+        get_metrics().record(
+            latency_ms=turn.latency_ms,
+            status=turn.status,
+            route=turn.route,
+            usage=usage,
+        )
+
+    @staticmethod
+    def _config(
+        thread_id: str,
+        user_id: str | None = None,
+        *,
+        callbacks: list[Any] | None = None,
+    ) -> dict[str, Any]:
         configurable: dict[str, Any] = {"thread_id": thread_id}
         if user_id:
             configurable["user_id"] = user_id
-        return {"configurable": configurable}
+        config: dict[str, Any] = {"configurable": configurable}
+        if callbacks:
+            config["callbacks"] = callbacks
+        return config
 
-    def _to_turn(self, result: dict[str, Any], thread_id: str, started: float) -> TurnResult:
+    def _to_turn(
+        self,
+        result: dict[str, Any],
+        thread_id: str,
+        started: float,
+        *,
+        usage: TokenUsage | None = None,
+    ) -> TurnResult:
         values = result if isinstance(result, dict) else {}
         messages: list[BaseMessage] = values.get("messages") or []
         pending = _parse_interrupts(values.get("__interrupt__"))
@@ -355,6 +415,8 @@ class ChatService:
             citation_ok=values.get("citation_ok"),
             latency_ms=int((time.perf_counter() - started) * 1000),
             message_count=len(messages),
+            route=str(values.get("route") or ""),
+            total_tokens=usage.total_tokens if usage else 0,
         )
 
 

@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
 from app import ROOT_DIR, __version__
@@ -41,11 +41,27 @@ from app.errors import ConfigurationError
 from app.graph.service import ChatService, TurnResult
 from app.health import check_database
 from app.memory.store import get_memory_store
+from app.metrics import get_metrics
 from app.observability import bootstrap_langsmith
 from app.rag.pipeline import answer, ingest_path, retrieve
 from app.rag.store import StoreError, get_store
 
 router = APIRouter()
+
+
+def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
+    """轻量鉴权：配置了 API_ACCESS_KEY 时，写接口要求携带匹配的请求头。
+
+    学习工程的边界：真实生产应该用 OAuth2/JWT + 用户上下文，
+    但"用密钥保护写接口"是理解鉴权最小示例。
+    """
+    expected = get_settings().api_access_key.get_secret_value().strip()
+    if expected and x_api_key != expected:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="缺少或错误的 X-API-Key",
+        )
+
 
 DATA_DIR = (ROOT_DIR / "data").resolve()
 
@@ -150,7 +166,12 @@ def retrieve_only(request: RetrieveRequest) -> RetrieveResponse:
     return RetrieveResponse(question=request.question, citations=_to_citations(contexts))
 
 
-@router.post("/v1/ingest", response_model=IngestResponse, tags=["rag"])
+@router.post(
+    "/v1/ingest",
+    response_model=IngestResponse,
+    tags=["rag"],
+    dependencies=[Depends(require_api_key)],
+)
 def ingest(request: IngestRequest) -> IngestResponse:
     """通过 API 摄取文档。限制在 data/ 目录内，防止路径穿越读到系统文件。"""
     target = _resolve_ingest_path(request.path)
@@ -209,7 +230,15 @@ def _to_chat_response(result: TurnResult) -> ChatResponse:
     )
 
 
-@router.post("/v1/chat", response_model=ChatResponse, tags=["agent"])
+@router.get("/v1/metrics", tags=["meta"])
+def metrics_snapshot() -> dict:
+    """进程内指标：请求量、延迟分位数、token 用量、路由分布（M6 成本/性能观测）。"""
+    return get_metrics().snapshot()
+
+
+@router.post(
+    "/v1/chat", response_model=ChatResponse, tags=["agent"], dependencies=[Depends(require_api_key)]
+)
 def chat(request: ChatRequest) -> ChatResponse:
     """执行一轮对话（可能返回 interrupted，表示等待人工审批）。"""
     try:
@@ -221,7 +250,7 @@ def chat(request: ChatRequest) -> ChatResponse:
     return _to_chat_response(result)
 
 
-@router.post("/v1/chat/stream", tags=["agent"])
+@router.post("/v1/chat/stream", tags=["agent"], dependencies=[Depends(require_api_key)])
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     """SSE 流式对话：node=图节点进度，token=逐字输出，最后 done/interrupted。
 
@@ -283,7 +312,9 @@ def list_memories(user_id: str) -> list[MemoryItemModel]:
     ]
 
 
-@router.delete("/v1/memories/{user_id}/{key}", tags=["memory"])
+@router.delete(
+    "/v1/memories/{user_id}/{key}", tags=["memory"], dependencies=[Depends(require_api_key)]
+)
 def forget_memory(user_id: str, key: str) -> dict:
     """删除一条长期记忆（用户说"忘掉"时用）。"""
     get_memory_store().forget(user_id, key)

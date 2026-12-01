@@ -1,7 +1,7 @@
 # 所有命令都用 uv run，保证用的是项目虚拟环境里的解释器和依赖。
 # `make` 不带参数会打印帮助。
 .DEFAULT_GOAL := help
-.PHONY: help sync smoke api chat chat-graph ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
+.PHONY: help sync smoke api chat chat-graph ui ci ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
 
 help:  ## 显示所有命令
 	@echo "企业知识库 Agent 工作台 —— 常用命令"
@@ -9,6 +9,7 @@ help:  ## 显示所有命令
 	@echo "  make sync       安装 / 同步依赖（uv sync）"
 	@echo "  make smoke      冒烟测试：环境 + 配置 + 连通性 + trace"
 	@echo "  make api        启动 FastAPI（http://127.0.0.1:8000/docs）"
+	@echo "  make ui         启动 Streamlit 前端（http://127.0.0.1:8501）"
 	@echo ""
 	@echo "  make ingest         摄取样例知识库（data/fixtures/sample_kb）"
 	@echo "  make ingest-raw     摄取你自己的文档（data/raw）"
@@ -24,6 +25,8 @@ help:  ## 显示所有命令
 	@echo "  make eval-push     全量评估并推送实验到 LangSmith"
 	@echo "  make eval-sync     只同步评估集到 LangSmith"
 	@echo "  make eval-memory   记忆效果评估（画像召回/偏好遵循/用户隔离）"
+	@echo "  make eval-gate     离线检索门禁（CI 用，不花 token）"
+	@echo "  make ci            lint + test + 门禁，提交前跑一遍"
 	@echo ""
 	@echo "  make db-up      启动 Postgres + pgvector（端口 5434）"
 	@echo "  make db-down    停止数据库（保留数据）"
@@ -44,6 +47,9 @@ smoke:
 
 api:
 	uv run uvicorn app.main:app --reload --port 8000
+
+ui:
+	uv run --extra ui streamlit run frontend/app.py --server.port 8501
 
 chat:
 	uv run python -m app.scripts.chat
@@ -83,6 +89,9 @@ eval-hard:
 eval-push:
 	uv run python -m app.scripts.eval --limit 0 --push
 
+eval-gate:
+	uv run python -m app.scripts.eval_gate
+
 eval-memory:
 	uv run python -m app.scripts.eval_memory
 
@@ -118,3 +127,5 @@ fmt:
 	uv run ruff check --fix src tests
 
 check: lint test
+
+ci: lint test eval-gate

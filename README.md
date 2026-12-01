@@ -31,7 +31,8 @@
   - 讲解：[docs/m4-graph.md](docs/m4-graph.md)
 - [x] **M5 记忆与多轮**：短期对话压缩（摘要 + RemoveMessage）、长期偏好（LangGraph Store，跨会话）
   - 讲解：[docs/m5-memory.md](docs/m5-memory.md)
-- [ ] **M6 前端与收官**：Streamlit/Next.js、CI、评估门禁、成本统计
+- [x] **M6 产品化收官**：Streamlit 前端（流式/引用/审批/记忆管理）、运行指标、CI 与检索门禁、轻量鉴权
+  - 讲解：[docs/m6-product.md](docs/m6-product.md)
 
 详细设计见 [docs/ROADMAP.md](docs/ROADMAP.md)；每阶段的讲解见 `docs/m*-*.md`。
 
@@ -87,8 +88,15 @@ uv run python -m app.scripts.graph_chat "订单 C789 已签收，音箱有划痕
 uv run python -m app.scripts.graph_chat --approve --thread <thread_id>
 # 或起 API 用 /v1/chat/stream 看逐字输出
 
-# 7. 起 API，打开 http://127.0.0.1:8000/docs
+# 6.10 前端（M6）：Streamlit 界面（流式输出 / 引用卡片 / 审批按钮 / 记忆管理 / 运行指标）
+make api      # 终端 A：后端
+make ui       # 终端 B：前端 → http://127.0.0.1:8501
+
+# 7. 打开 API 文档 http://127.0.0.1:8000/docs（/v1/metrics 看延迟与 token 用量）
 make api
+
+# 8. 提交前质量门禁：lint + 离线测试 + 检索质量门禁
+make ci
 ```
 
 **没有 API Key 也能学**：`.env` 里设置 `LLM_PROVIDER=fake`、`EMBEDDING_PROVIDER=fake`，
@@ -111,6 +119,24 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 
 > 最后一个问题很重要：RAG 不怕"答不出"，怕"编出来"。M2 的评估集会专门测这一类。
 
+## 界面（M6）
+
+```bash
+make api   # 终端 A
+make ui    # 终端 B → http://127.0.0.1:8501
+```
+
+界面能力（对应后端的真实能力，不是假 UI）：
+
+- **流式输出**：消费 `/v1/chat/stream`，逐字渲染 + 实时显示执行到哪个节点；
+- **引用卡片**：每条回答可展开来源（文件/页码/块号/相关度/原文片段）；
+- **人工审批**：建工单等写操作会显示"待审批动作 + 参数"，点批准/拒绝后继续；
+- **长期记忆管理**：侧边栏查看 / 删除当前用户的记忆；
+- **运行指标**：请求量、P95 延迟、token 用量、路由分布（来自 `/v1/metrics`）。
+
+> 说明：截图略（本工程用 `make ui` 本地运行即可看到）；前端只依赖后端 HTTP API，
+> 换成 Next.js/Vue 也是同一套接口。
+
 ## 常用命令
 
 | 命令 | 作用 |
@@ -123,6 +149,9 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 | `make chat` | M3 Agent（模型自主决定调工具） |
 | `make chat-graph` | M4 图工作流（检索→评分→审批→续跑，SSE 流式） |
 | `make eval-memory` | M5 记忆效果评估（画像召回/偏好遵循/用户隔离） |
+| `make ui` | M6 Streamlit 前端（http://127.0.0.1:8501） |
+| `make eval-gate` | M6 离线检索门禁（BM25，不花 token，CI 用） |
+| `make ci` | lint + 测试 + 门禁（提交前跑一遍） |
 | `make stats` | 查看知识库块数 / 模型 / 分块参数 |
 | `make eval` | 快速评估（10 题 × vector / hybrid / hybrid_rerank） |
 | `make eval-full` | 全量评估（50 题 × 3 种策略） |
@@ -134,6 +163,7 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 | `make test` | 跑单元测试（默认离线，不调 API） |
 | `make lint` / `make fmt` | 代码检查 / 自动格式化 |
 | `make check` | lint + test，提交前跑一遍 |
+| `GET /v1/metrics` | 请求量 / P50-P95 延迟 / token 用量 / 路由分布 |
 
 ## 目录结构
 
@@ -144,8 +174,11 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 ├── infra/init.sql            # 建 vector 扩展
 ├── docs/
 │   ├── ROADMAP.md            # 全景设计：架构、里程碑、每阶段验收标准
-│   └── m0-bootstrap.md       # M0 讲解 + 自测题
+│   ├── m0-bootstrap.md       # M0 讲解 + 自测题
+│   └── m1-rag.md … m6-product.md   # M1–M6 分阶段讲解（含自测题）
 ├── src/app/
+│   ├── metrics.py            # M6 运行指标（延迟分位数 / token 用量 / 路由分布）
+│   ├── frontend_client.py    # M6 前端 API 客户端（SSE 解析可单测）
 │   ├── config.py             # 配置唯一入口（SecretStr 打码、能力判断）
 │   ├── errors.py             # 异常分层（配置错误 vs 业务错误）
 │   ├── bootstrap.py          # 启动初始化（日志 + LangSmith）
@@ -184,7 +217,10 @@ M0/M1 的链路（分块、入库、检索、trace 结构）全部可以在本�
 │       ├── metrics.py        #   纯函数指标（命中/召回/MRR/覆盖/引用/拒答）
 │       ├── dataset.py        #   评估集加载与严格校验
 │       └── runner.py         #   批量执行 + LangSmith evaluator
-├── tests/                    # 74 个测试，默认离线
+├── frontend/
+│   └── app.py                # M6 Streamlit 界面
+├── .github/workflows/ci.yml  # M6 CI：ruff + pytest + 检索门禁
+├── tests/                    # 83 个测试，默认离线
 └── data/
     ├── raw/                  # 放你自己的文档
     ├── eval/                 # 评估集：qa.jsonl（50 题）+ qa_hard.jsonl（12 题困难子集）

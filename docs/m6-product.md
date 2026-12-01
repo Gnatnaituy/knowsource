@@ -175,6 +175,7 @@ mrr              0.9783  >= 0.85 ✓
 | 前端 SSE 收到事件但解析不出 | `data:` 后是 JSON 字符串，多行需要拼接 | `parse_sse_lines` 做纯函数解析并单测 |
 | CI 里 74 个测试会不会连数据库 | 集成测试检测不到 DB 会 skip | 无 DB 也能全绿 |
 | 门禁阈值定太松没意义 | 一开始定 hit>=0.85，实测 1.0 | 收紧到 0.90/0.90/0.85 |
+| 前端流式回答变成一大段、列表和换行全丢（"已发货-商品：""2026-11-2814:02"粘连） | `message_text()` 给每个流式**分片**做了 `.strip()`，分片边界上的换行/空格被裁掉 | 新增 `message_delta_text()`（分片不裁剪），`_chunk_text` 改用它；补断言"分片拼接 == 原文"的回归测试 |
 | 启动前端报 `ImportError: cannot import name 'frontend_client' from partially initialized module 'app'` | 入口文件叫 `frontend/app.py`，而 `streamlit run` 会把脚本目录插到 `sys.path[0]`，`from app import frontend_client` 找到的是 frontend/app.py 自己，遮住了已安装的 app 包 | 入口改名 `frontend/streamlit_app.py`；加 subprocess 回归测试模拟 sys.path 顺序；并把"AppTest 真正执行脚本"纳入测试（只 curl 首页不会执行脚本，之前漏掉了） |
 
 ---

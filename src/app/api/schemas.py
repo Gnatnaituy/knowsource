@@ -103,6 +103,8 @@ class ChatResponse(BaseModel):
     retrieved: list[dict] = Field(default_factory=list, description="本轮检索到的片段")
     citation_ok: bool | None = None
     latency_ms: int = 0
+    route: str = ""
+    total_tokens: int = 0
 
 
 class ApprovalRequest(BaseModel):

@@ -32,7 +32,7 @@ from langgraph.types import Command
 
 from app.config import Settings, get_settings
 from app.graph.state import last_ai_text
-from app.messages import message_text
+from app.messages import message_delta_text
 from app.metrics import TokenUsage, UsageCollector, get_metrics
 
 # 父图里的业务节点（用于流式进度事件；子图内部节点如 model/middleware 不暴露）
@@ -421,9 +421,12 @@ class ChatService:
 
 
 def _chunk_text(chunk: Any) -> str:
-    """从流式消息块里提取文本（可能为空，例如纯 tool_calls 块）。"""
+    """从流式消息块里提取文本（可能为空，例如纯 tool_calls 块）。
+
+    注意用 message_delta_text：分片文本必须保留换行/空格（见 app/messages.py）。
+    """
     if not isinstance(chunk, BaseMessage):
         return ""
     if chunk.type not in ("ai", "AIMessageChunk"):
         return ""
-    return message_text(chunk)
+    return message_delta_text(chunk)

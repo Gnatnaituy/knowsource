@@ -306,3 +306,18 @@ async def test_astream_emits_token_level_events(offline_settings: Settings) -> N
     tokens = "".join(event["text"] for event in events if event["event"] == "token")
     assert "12 个月" in tokens
     assert len([event for event in events if event["event"] == "token"]) > 1
+
+    # 关键回归：流式分片必须保留换行/空格（否则前端 Markdown 列表会粘连）
+    assert tokens == "充电宝整机保修 12 个月 [1]。"
+    assert "\n\n- " not in tokens  # 本例无列表，但空白不能被 strip
+
+
+async def test_astream_preserves_newlines_and_markdown(offline_settings: Settings) -> None:
+    markdown = "结论第一行。\n\n- 要点一：A123\n- 要点二：已发货\n\n补充说明。"
+    service = _build(offline_settings, [AIMessage(content=markdown)])
+
+    events = [event async for event in service.astream("测试", thread_id="t-fmt")]
+    tokens = "".join(event["text"] for event in events if event["event"] == "token")
+
+    assert tokens == markdown
+    assert tokens.count("\n") == 5

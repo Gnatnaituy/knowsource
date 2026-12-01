@@ -227,6 +227,8 @@ def _to_chat_response(result: TurnResult) -> ChatResponse:
         retrieved=result.retrieved,
         citation_ok=result.citation_ok,
         latency_ms=result.latency_ms,
+        route=result.route,
+        total_tokens=result.total_tokens,
     )
 
 

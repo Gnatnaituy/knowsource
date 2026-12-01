@@ -134,6 +134,17 @@ class ThreadStateResponse(BaseModel):
     memory_count: int = 0
 
 
+class DocumentModel(BaseModel):
+    source: str
+    chunks: int
+
+
+class TicketStatusUpdate(BaseModel):
+    status: str = Field(
+        min_length=1, max_length=50, description="工单新状态，如「处理中」「已关闭」"
+    )
+
+
 class TicketModel(BaseModel):
     ticket_id: str
     order_id: str

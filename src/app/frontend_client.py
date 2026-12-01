@@ -85,6 +85,7 @@ def _request_json(
     *,
     api_key: str | None = None,
     payload: dict[str, Any] | None = None,
+    params: dict[str, Any] | None = None,
     timeout: float = 120.0,
 ) -> dict[str, Any]:
     """发请求并把网络错误统一转成 ApiError（后端没启动时 UI 友好提示）。"""
@@ -95,6 +96,7 @@ def _request_json(
                 _url(base_url, path),
                 headers=_headers(api_key),
                 json=payload,
+                params=params,
             )
     except httpx.HTTPError as exc:
         raise ApiError(
@@ -198,4 +200,92 @@ def forget_memory(
 ) -> dict[str, Any]:
     return _request_json(
         "DELETE", base_url, f"/v1/memories/{user_id}/{key}", api_key=api_key, timeout=15
+    )
+
+
+# ======================================================================
+# 管理台接口（M6 管理页）
+# ======================================================================
+def ready(base_url: str, *, api_key: str | None = None) -> dict[str, Any]:
+    """依赖健康检查（DB / 模型连通性）。"""
+    return _request_json("GET", base_url, "/health/ready", api_key=api_key, timeout=15)
+
+
+def stats(base_url: str, *, api_key: str | None = None) -> dict[str, Any]:
+    """知识库与模型配置概况。"""
+    return _request_json("GET", base_url, "/v1/stats", api_key=api_key, timeout=15)
+
+
+def documents(base_url: str, *, api_key: str | None = None) -> list[dict]:
+    """知识库来源列表（每个文件的块数）。"""
+    return _request_json("GET", base_url, "/v1/documents", api_key=api_key, timeout=15)  # type: ignore[return-value]
+
+
+def delete_document(base_url: str, source: str, *, api_key: str | None = None) -> dict[str, Any]:
+    """按来源删除文档（会同步失效 BM25 缓存）。"""
+    return _request_json(
+        "DELETE",
+        base_url,
+        "/v1/documents",
+        api_key=api_key,
+        params={"source": source},
+        timeout=30,
+    )
+
+
+def ingest(
+    base_url: str,
+    path: str,
+    *,
+    collection: str | None = None,
+    force: bool = False,
+    api_key: str | None = None,
+) -> dict[str, Any]:
+    """触发摄取（path 必须在 data/ 目录下）。"""
+    return _request_json(
+        "POST",
+        base_url,
+        "/v1/ingest",
+        api_key=api_key,
+        payload={"path": path, "collection": collection, "force": force},
+        timeout=600,
+    )
+
+
+def tickets(base_url: str, *, api_key: str | None = None) -> list[dict]:
+    return _request_json("GET", base_url, "/v1/tickets", api_key=api_key, timeout=15)  # type: ignore[return-value]
+
+
+def update_ticket(
+    base_url: str, ticket_id: str, status: str, *, api_key: str | None = None
+) -> dict[str, Any]:
+    return _request_json(
+        "PATCH",
+        base_url,
+        f"/v1/tickets/{ticket_id}",
+        api_key=api_key,
+        payload={"status": status},
+        timeout=15,
+    )
+
+
+def clear_memories(base_url: str, user_id: str, *, api_key: str | None = None) -> dict[str, Any]:
+    return _request_json(
+        "DELETE",
+        base_url,
+        f"/v1/memories/{user_id}",
+        api_key=api_key,
+        timeout=15,
+    )
+
+
+def eval_gate(base_url: str, *, top_k: int = 5, api_key: str | None = None) -> dict[str, Any]:
+    """在管理台手动跑离线检索门禁（不花 token）。"""
+    return _request_json(
+        "POST",
+        base_url,
+        "/v1/admin/eval-gate",
+        api_key=api_key,
+        params={"top_k": top_k},
+        timeout=120,
     )

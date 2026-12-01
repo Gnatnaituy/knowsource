@@ -1,7 +1,7 @@
 # 所有命令都用 uv run，保证用的是项目虚拟环境里的解释器和依赖。
 # `make` 不带参数会打印帮助。
 .DEFAULT_GOAL := help
-.PHONY: help sync smoke api chat chat-graph ui ci ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
+.PHONY: help sync smoke api chat chat-graph ui admin ci ingest ingest-raw ingest-offline ask retrieve stats eval eval-full eval-hard eval-push eval-sync eval-memory db-up db-down db-reset db-logs db-psql test lint fmt check
 
 help:  ## 显示所有命令
 	@echo "企业知识库 Agent 工作台 —— 常用命令"
@@ -10,6 +10,7 @@ help:  ## 显示所有命令
 	@echo "  make smoke      冒烟测试：环境 + 配置 + 连通性 + trace"
 	@echo "  make api        启动 FastAPI（http://127.0.0.1:8000/docs）"
 	@echo "  make ui         启动 Streamlit 前端（http://127.0.0.1:8501）"
+	@echo "  make admin      启动 Streamlit 管理台（http://127.0.0.1:8502）"
 	@echo ""
 	@echo "  make ingest         摄取样例知识库（data/fixtures/sample_kb）"
 	@echo "  make ingest-raw     摄取你自己的文档（data/raw）"
@@ -50,6 +51,9 @@ api:
 
 ui:
 	uv run --extra ui streamlit run frontend/streamlit_app.py --server.port 8501
+
+admin:
+	uv run --extra ui streamlit run frontend/admin_app.py --server.port 8502
 
 chat:
 	uv run python -m app.scripts.chat

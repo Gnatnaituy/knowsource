@@ -15,7 +15,8 @@
 | **质量门禁** | `src/app/scripts/eval_gate.py`：离线 BM25 检索评估，低于阈值 CI 失败 |
 | **CI** | `.github/workflows/ci.yml`：ruff + pytest（全离线）+ 门禁 |
 | **轻量鉴权** | `API_ACCESS_KEY` 配置后，写接口要求 `X-API-Key` |
-| **一键命令** | `make ui` / `make ci` / `make eval-gate` |
+| **后台管理台** | `frontend/admin_app.py`（`make admin`）：知识库 / 记忆 / 工单 / 指标 / 门禁 |
+| **一键命令** | `make ui` / `make admin` / `make ci` / `make eval-gate` |
 
 ---
 
@@ -165,6 +166,26 @@ mrr              0.9783  >= 0.85 ✓
 - 前端没有登录态，`user_id` 是手动填的。
 
 ---
+
+## 6.5 后台管理台（可选扩展）
+
+用户端之外还有一个独立的管理台（`frontend/admin_app.py`，`make admin`，端口 8502），
+**不直接连数据库/记忆库**，全部走管理 API——和用户端共用同一份校验逻辑：
+
+| Tab | 能力 | 用到的接口 |
+|---|---|---|
+| 📊 总览 | 依赖健康、请求量、P95、token、路由分布、知识库概况 | `/health/ready`、`/v1/metrics`、`/v1/stats` |
+| 📚 知识库 | 来源文件列表、按来源删除（同步失效 BM25 缓存）、触发摄取 | `GET/DELETE /v1/documents`、`POST /v1/ingest` |
+| 🧠 记忆 | 按用户查看/删除/清空长期记忆 | `GET/DELETE /v1/memories/{user_id}` |
+| 🎫 工单 | 工单列表、状态流转（待处理→处理中→已解决/已关闭） | `GET /v1/tickets`、`PATCH /v1/tickets/{id}` |
+| 🧪 评估门禁 | 页面内跑离线 BM25 门禁（不花 token） | `POST /v1/admin/eval-gate` |
+
+设计取舍：
+
+- **管理台复用后端 API，而不是直连 DB**：权限、路径白名单、缓存失效逻辑只有一份；
+- **管理接口和用户接口一样受 API Key 保护**（配置 `API_ACCESS_KEY` 后）；
+- **已知限制**：工单是内存 mock（重启 API 即清空）；没有用户/租户管理、对话审计、评估历史
+  ——这些属于真实业务后台，超出学习工程范围，但接口已按可扩展方式分层。
 
 ## 7. 踩坑记录
 

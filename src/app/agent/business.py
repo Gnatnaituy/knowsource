@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -138,6 +138,22 @@ class BusinessBackend:
     def _next_ticket_id(self) -> str:
         today = datetime.now(UTC).strftime("%Y%m%d")
         return f"T-{today}-{len(self.tickets) + 1:03d}"
+
+    def update_ticket_status(self, ticket_id: str, status: str) -> dict | None:
+        """管理台用：更新工单状态（内存 mock；生产替换为真实后台 API）。"""
+        for index, ticket in enumerate(self.tickets):
+            if ticket.ticket_id == ticket_id:
+                self.tickets[index] = replace(ticket, status=status)
+                updated = self.tickets[index]
+                return {
+                    "ticket_id": updated.ticket_id,
+                    "order_id": updated.order_id,
+                    "issue": updated.issue,
+                    "priority": updated.priority,
+                    "status": updated.status,
+                    "created_at": updated.created_at,
+                }
+        return None
 
     def list_tickets(self) -> list[dict]:
         return [asdict(ticket) for ticket in self.tickets]

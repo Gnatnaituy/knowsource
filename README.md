@@ -33,6 +33,8 @@
   - 讲解：[docs/m5-memory.md](docs/m5-memory.md)
 - [x] **M6 产品化收官**：Streamlit 前端（流式/引用/审批/记忆管理）、运行指标、CI 与检索门禁、轻量鉴权
   - 讲解：[docs/m6-product.md](docs/m6-product.md)
+- [x] **M6.5 后台管理台（可选扩展）**：知识库管理（列表/删除/摄取）、记忆管理、工单状态、运行指标、离线门禁
+  - 入口：`make admin`（http://127.0.0.1:8502）
 
 详细设计见 [docs/ROADMAP.md](docs/ROADMAP.md)；每阶段的讲解见 `docs/m*-*.md`。
 
@@ -91,6 +93,7 @@ uv run python -m app.scripts.graph_chat --approve --thread <thread_id>
 # 6.10 前端（M6）：Streamlit 界面（流式输出 / 引用卡片 / 审批按钮 / 记忆管理 / 运行指标）
 make api      # 终端 A：后端
 make ui       # 终端 B：前端 → http://127.0.0.1:8501
+make admin    # 终端 C：管理台 → http://127.0.0.1:8502
 
 # 7. 打开 API 文档 http://127.0.0.1:8000/docs（/v1/metrics 看延迟与 token 用量）
 make api
@@ -150,6 +153,7 @@ make ui    # 终端 B → http://127.0.0.1:8501
 | `make chat-graph` | M4 图工作流（检索→评分→审批→续跑，SSE 流式） |
 | `make eval-memory` | M5 记忆效果评估（画像召回/偏好遵循/用户隔离） |
 | `make ui` | M6 Streamlit 前端（http://127.0.0.1:8501） |
+| `make admin` | M6.5 Streamlit 管理台（知识库/记忆/工单/指标/门禁，http://127.0.0.1:8502） |
 | `make eval-gate` | M6 离线检索门禁（BM25，不花 token，CI 用） |
 | `make ci` | lint + 测试 + 门禁（提交前跑一遍） |
 | `make stats` | 查看知识库块数 / 模型 / 分块参数 |
@@ -218,9 +222,10 @@ make ui    # 终端 B → http://127.0.0.1:8501
 │       ├── dataset.py        #   评估集加载与严格校验
 │       └── runner.py         #   批量执行 + LangSmith evaluator
 ├── frontend/
-│   └── streamlit_app.py      # M6 Streamlit 界面
+│   ├── streamlit_app.py      # M6 Streamlit 用户界面
+│   └── admin_app.py          # M6.5 Streamlit 管理台
 ├── .github/workflows/ci.yml  # M6 CI：ruff + pytest + 检索门禁
-├── tests/                    # 83 个测试，默认离线
+├── tests/                    # 91 个测试，默认离线
 └── data/
     ├── raw/                  # 放你自己的文档
     ├── eval/                 # 评估集：qa.jsonl（50 题）+ qa_hard.jsonl（12 题困难子集）

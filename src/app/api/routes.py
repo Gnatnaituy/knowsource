@@ -24,6 +24,7 @@ from app.api.schemas import (
     ChatRequest,
     ChatResponse,
     Citation,
+    DocumentModel,
     IngestRequest,
     IngestResponse,
     MemoryItemModel,
@@ -35,6 +36,7 @@ from app.api.schemas import (
     StatsResponse,
     ThreadStateResponse,
     TicketModel,
+    TicketStatusUpdate,
 )
 from app.config import get_settings
 from app.errors import ConfigurationError
@@ -43,6 +45,7 @@ from app.health import check_database
 from app.memory.store import get_memory_store
 from app.metrics import get_metrics
 from app.observability import bootstrap_langsmith
+from app.rag import bm25
 from app.rag.pipeline import answer, ingest_path, retrieve
 from app.rag.store import StoreError, get_store
 
@@ -238,6 +241,21 @@ def metrics_snapshot() -> dict:
     return get_metrics().snapshot()
 
 
+@router.get("/v1/documents", response_model=list[DocumentModel], tags=["admin"])
+def list_documents() -> list[DocumentModel]:
+    """知识库里每个来源文件的块数（管理台「知识库」页）。"""
+    return [DocumentModel(**item) for item in get_store().list_sources()]
+
+
+@router.delete("/v1/documents", tags=["admin"], dependencies=[Depends(require_api_key)])
+def delete_document(source: str) -> dict:
+    """按来源删除文档（管理台用；BM25 缓存需要同步失效）。"""
+    deleted = get_store().delete_by_source(source)
+    if deleted:
+        bm25.clear_cache()
+    return {"source": source, "deleted": deleted}
+
+
 @router.post(
     "/v1/chat", response_model=ChatResponse, tags=["agent"], dependencies=[Depends(require_api_key)]
 )
@@ -323,10 +341,41 @@ def forget_memory(user_id: str, key: str) -> dict:
     return {"deleted": key, "user_id": user_id}
 
 
+@router.delete("/v1/memories/{user_id}", tags=["memory"], dependencies=[Depends(require_api_key)])
+def clear_memories(user_id: str) -> dict:
+    """清空某个用户的全部长期记忆（管理台/隐私合规用）。"""
+    removed = get_memory_store().clear(user_id)
+    return {"user_id": user_id, "deleted": removed}
+
+
+@router.post("/v1/admin/eval-gate", tags=["admin"], dependencies=[Depends(require_api_key)])
+def run_eval_gate(top_k: int = 5) -> dict:
+    """在管理台手动跑离线检索门禁（BM25，不花 token）。"""
+    from app.scripts.eval_gate import run_gate
+
+    return run_gate(top_k=top_k)
+
+
 @router.get("/v1/tickets", response_model=list[TicketModel], tags=["agent"])
 def list_tickets() -> list[TicketModel]:
     """模拟业务后台里已创建的工单（用于演示审批确实产生/不产生副作用）。"""
     return [TicketModel(**ticket) for ticket in get_backend().list_tickets()]
+
+
+@router.patch(
+    "/v1/tickets/{ticket_id}",
+    response_model=TicketModel,
+    tags=["admin"],
+    dependencies=[Depends(require_api_key)],
+)
+def update_ticket(ticket_id: str, request: TicketStatusUpdate) -> TicketModel:
+    """管理台用：更新工单状态（演示后台是内存 mock，重启即失效）。"""
+    updated = get_backend().update_ticket_status(ticket_id, request.status)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"工单不存在: {ticket_id}"
+        )
+    return TicketModel(**updated)
 
 
 def _resolve_ingest_path(raw_path: str) -> Path:

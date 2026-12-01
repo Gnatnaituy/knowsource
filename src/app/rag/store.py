@@ -294,6 +294,14 @@ class KnowledgeStore:
     def collection_name(self) -> str:
         return self._collection_name
 
+    def list_sources(self) -> list[dict[str, Any]]:
+        """按来源聚合块数（管理台「知识库」页用）。"""
+        counts: dict[str, int] = {}
+        for document in self.all_documents():
+            source = str(document.metadata.get("source", "unknown"))
+            counts[source] = counts.get(source, 0) + 1
+        return [{"source": source, "chunks": chunks} for source, chunks in sorted(counts.items())]
+
     def stats(self) -> dict[str, Any]:
         """给 CLI / API 看的集合概况。"""
         return {
